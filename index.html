@@ -649,6 +649,7 @@ function renderLesson(){
     h += g.extra.map((x, xi) => x.cap ? `<div class="extra piccap" data-hl="x:${g.from}:${xi}"><span class="bd pic">Picture</span> ${esc(x.cap)}</div>` : `<div class="extra" data-hl="x:${g.from}:${xi}">${x.h ? `<h3>${esc(x.h)}</h3>` : ''}${x.t ? pronMark(esc(x.t), pk) : ''}</div>`).join('');
     for (let pn = g.from; pn <= g.to; pn++) if (curPics[pn]) h += `<figure class="lpic" data-zoom="${esc(curPics[pn])}"><img src="${esc(picSrc(curPics[pn]))}" alt="Picture for paragraph ${pn}"><figcaption>Tap to enlarge</figcaption></figure>`;
     if (n && n.picd) h += n.picd.map((t, i) => `<div class="picd"><p class="picdh">Picture description${n.picd.length > 1 ? ' ' + (i + 1) : ''} <span>as read in the audio</span></p><p data-hl="picd:${g.from}:${i}">${esc(t).replace(/ (\d+)\. /g, '<br><b>$1.</b> ')}</p></div>`).join('');
+    if (n && n.scr) h += `<p class="nl">Read</p>` + n.scr.map((x, i) => `<div class="scr"><b>${esc(x.r)}</b><p data-hl="scr:${g.from}:${i}">${esc(x.t)}</p></div>`).join('');
     if (n && n.cite){
       h += `<div class="cites"><p class="nl" style="margin-top:0;color:var(--blue)">Cited in this paragraph</p>` + n.cite.map((c, ci) => `<details class="cite"><summary><b>${esc(c.r)}</b>${c.long ? ' <span class="lg">long account · summary</span>' : ''}<span class="sig">${esc(c.s)}</span></summary><p class="vt" data-hl="cite:${g.from}:${ci}">${c.v.map(v => (c.v.length > 1 ? `<sup>${v[0]}</sup>` : '') + esc(v[1])).join(' ')}</p></details>`).join('') + `</div>`;
     } else if (!n) {
@@ -660,7 +661,6 @@ function renderLesson(){
     h += `<div class="notes">`;
     if (!n) h += `<div class="empty">No conductor notes for this paragraph yet.</div>`;
     else {
-      if (n.scr) h += `<p class="nl">Read</p>` + n.scr.map((x, i) => `<div class="scr"><b>${esc(x.r)}</b><p data-hl="scr:${g.from}:${i}">${esc(x.t)}</p></div>`).join('');
       if (n.listen) h += `<p class="nl">Listen for</p>` + listen('p' + g.from, n.listen);
       if (n.em) h += `<p class="nl">Emphasis</p><div class="pen" data-hl="em:${g.from}">${esc(n.em)}</div>`;
       if (n.pic) h += `<p class="nl">Picture</p><div class="pen" data-hl="pic:${g.from}">${esc(n.pic)}</div>`;
