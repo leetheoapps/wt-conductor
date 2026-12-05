@@ -171,7 +171,14 @@ mark.uh.sel{outline:2px solid currentColor;outline-offset:1px}
 #hlbar .sep{width:1px;background:var(--line);margin:4px 2px}
 #hlPick{display:inline-flex;align-items:center;gap:8px}
 #hlPick i{display:inline-block;width:20px;height:20px;border-radius:50%;border:1px solid var(--line)}
-[data-hl]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+[data-hl]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#hlbar .tx{padding:0 14px}
+#hlDef{position:fixed;left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));bottom:calc(160px + env(safe-area-inset-bottom,0px));z-index:41;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:0 6px 24px rgba(0,0,0,.18);max-height:45vh;overflow:auto;font-size:calc(17px*var(--fs));line-height:1.45}
+#hlDef[hidden]{display:none!important}
+#hlDef h4{margin:0 0 6px;font-size:calc(19px*var(--fs))}
+#hlDef .pos{font-style:italic;color:var(--soft)}
+#hlDef ol{margin:4px 0 8px;padding-left:22px}
+#hlDef .x{float:right;min-height:40px}
 #hlbar .hint{flex-basis:100%;text-align:center;font-size:13px;color:var(--soft);margin:0 0 2px}
 #hlbar{position:fixed;left:50%;transform:translateX(-50%);flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 #hlbar button{min-height:48px;font-weight:600}
@@ -994,13 +1001,15 @@ function hlGlideEnd(commit){
   if (commit) for (const k in pv) hlSet(k, hlAdd(hlGet(k), pv[k]));
   const els = hlG.els; hlG = null; hlJustGlided = Date.now();
   els.forEach(el => { delete el._hlMap; hlPaint(el); });
+  const k0 = commit && Object.keys(pv)[0];
+  if (k0){ const r = hlGet(k0).find(x => x[0] <= pv[k0][0] && pv[k0][0] < x[1]); if (r){ hlSel = null; hlPending = {k: k0, a: r[0], b: r[1]}; document.querySelectorAll('#main ' + HL_SEL).forEach(el => { if (el.dataset.hl === k0) el.querySelectorAll('mark.uh').forEach(x => { if (+x.dataset.s === r[0]) x.classList.add('sel'); }); }); hlShowBar(true, hlC(r)); } }
 }
 /* touch: hold about half a second, then glide; a quick swipe still scrolls */
 let hlT = null;
 document.addEventListener('touchstart', e => {
   if (e.touches.length !== 1){ if (hlT){ clearTimeout(hlT.timer); hlT = null; } return; }
   const t = e.touches[0], tgt = e.target && e.target.closest ? e.target.closest(HL_SEL) : null;
-  if (true || !tgt || !tgt.closest('#main')) return;
+  if (!tgt || !tgt.closest('#main')) return;
   hlT = {x: t.clientX, y: t.clientY, active: false};
   hlT.timer = setTimeout(() => { if (hlT && hlGlideStart(hlT.x, hlT.y)) hlT.active = true; }, 450);
 }, {passive: true});
@@ -1016,6 +1025,7 @@ document.addEventListener('touchmove', e => {
   hlT.mx = t.clientX; hlT.my = t.clientY;
 }, {passive: false});
 document.addEventListener('touchend', e => { if (!hlT) return; clearTimeout(hlT.timer); if (hlT.active){ e.preventDefault(); hlGlideEnd(true); } hlT = null; }, {passive: false});
+document.addEventListener('contextmenu', e => { if (e.target && e.target.closest && e.target.closest(HL_SEL) && (!e.pointerType || e.pointerType !== 'mouse')) e.preventDefault(); });
 document.addEventListener('touchcancel', () => { if (!hlT) return; clearTimeout(hlT.timer); if (hlT.active) hlGlideEnd(false); hlT = null; });
 
 /* mouse (Mac): press and drag across the text */
@@ -1023,7 +1033,7 @@ let hlM = null;
 document.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   const tgt = e.target && e.target.closest ? e.target.closest(HL_SEL) : null;
-  if (true || !tgt || !tgt.closest('#main')) return;
+  if (!tgt || !tgt.closest('#main')) return;
   hlM = {x: e.clientX, y: e.clientY, active: false};
 });
 document.addEventListener('mousemove', e => {
@@ -1036,18 +1046,18 @@ document.addEventListener('mouseup', () => { if (hlM && hlM.active) hlGlideEnd(t
 /* tap a highlight: colours, Delete and close. The Color button in the header opens the colours alone. */
 const hlBar = document.createElement('div');
 hlBar.id = 'hlbar'; hlBar.hidden = true;
-hlBar.innerHTML = '<p class="hint" id="hlHint">Highlight selection</p>' + HL_COLS.map((c, i) => `<button type="button" class="sw" data-c="${i}" style="background:${c}" aria-label="${HL_NAMES[i]}"></button>`).join('') + '<span class="sep" id="hlSep"></span><button type="button" id="hlDel">Delete</button><button type="button" id="hlX" aria-label="Close">✕</button>';
+hlBar.innerHTML = HL_COLS.map((c, i) => `<button type="button" class="sw" data-c="${i}" style="background:${c}" aria-label="${HL_NAMES[i]}"></button>`).join('') + '<span class="sep" id="hlSep"></span><button type="button" class="tx" id="hlCopy">Copy</button><button type="button" class="tx" id="hlDefine">Define</button><button type="button" class="tx" id="hlFind" aria-label="Search on WOL">Search</button><button type="button" id="hlDel">Delete</button><button type="button" id="hlX" aria-label="Close">✕</button>';
 document.body.appendChild(hlBar);
 function hlDot(){ const d = document.querySelector('#hlPick i'); if (d) d.style.background = HL_COLS[hlColor]; }
 function hlShowBar(withDelete, cur){
   hlBar.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', +b.dataset.c === cur ? 'true' : 'false'));
   hlBar.querySelector('#hlDel').hidden = !withDelete; hlBar.querySelector('#hlSep').hidden = !withDelete;
-  hlBar.querySelector('#hlHint').hidden = !hlSel;
+  ['hlCopy','hlDefine','hlFind'].forEach(id => { hlBar.querySelector('#' + id).hidden = !withDelete; });
   hlBar.hidden = false;
 }
-function hlHide(){ hlBar.hidden = true; hlPending = null; hlSel = null; document.querySelectorAll('mark.uh.sel').forEach(x => x.classList.remove('sel')); }
+function hlHide(){ hlBar.hidden = true; hlPending = null; hlSel = null; const dc = document.getElementById('hlDef'); if (dc) dc.hidden = true; document.querySelectorAll('mark.uh.sel').forEach(x => x.classList.remove('sel')); }
 document.addEventListener('click', e => {
-  if (!e.target || !e.target.closest || e.target.closest('#hlbar') || e.target.closest('#hlPick')) return;
+  if (!e.target || !e.target.closest || e.target.closest('#hlbar') || e.target.closest('#hlDef') || e.target.closest('#hlPick')) return;
   /* a glide that ends on a checkbox line or a tap-to-open heading must not tick it or open it */
   if (Date.now() - hlJustGlided < 600){ if (e.target.closest(HL_SEL)) e.preventDefault(); return; }
   const mk = e.target.closest('mark.uh');
@@ -1084,17 +1094,6 @@ function hlSelPieces(range){
 }
 hlBar.addEventListener('pointerdown', () => { hlBarDown = Date.now(); });
 hlBar.addEventListener('touchstart', () => { hlBarDown = Date.now(); }, {passive: true});
-document.addEventListener('selectionchange', () => {
-  clearTimeout(hlSelT);
-  hlSelT = setTimeout(() => {
-    const sel = window.getSelection();
-    if (sel && sel.rangeCount && !sel.isCollapsed){
-      const range = sel.getRangeAt(0), pieces = hlSelPieces(range);
-      if (pieces.length){ hlPending = null; document.querySelectorAll('mark.uh.sel').forEach(x => x.classList.remove('sel')); hlSel = pieces; hlShowBar(false, hlColor); return; }
-    }
-    if (hlSel && Date.now() - hlBarDown > 800) hlHide();
-  }, 200);
-});
 function hlSetColor(i){ hlColor = i; store.set('wtc-hlc', i); hlDot(); }
 function hlAct(e){
   e.preventDefault();
@@ -1112,6 +1111,14 @@ function hlAct(e){
     }
     hlHide(); return;
   }
+  if (p && /^hl(Copy|Define|Find)$/.test(t.id)){
+    const el = [...document.querySelectorAll('#main ' + HL_SEL)].find(x => x.dataset.hl === p.k);
+    const txt = el ? el.textContent.slice(p.a, p.b).replace(/\s+/g, ' ').trim() : '';
+    if (!txt){ hlHide(); return; }
+    if (t.id === 'hlCopy'){ hlCopyText(txt); t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy'; hlHide(); }, 700); return; }
+    if (t.id === 'hlFind'){ hlOpen('https://wol.jw.org/en/wol/s/r1/lp-e?q=' + encodeURIComponent(txt)); hlHide(); return; }
+    hlDefine(txt); return;
+  }
   if (t.id === 'hlDel' && p){
     const k = p.k;
     hlSet(k, hlGet(k).filter(r => !(r[1] > p.a && r[0] < p.b)));
@@ -1120,6 +1127,30 @@ function hlAct(e){
   hlHide();
 }
 hlBar.addEventListener('mousedown', ev => ev.preventDefault());
+const hlDefBox = document.createElement('div'); hlDefBox.id = 'hlDef'; hlDefBox.hidden = true; document.body.appendChild(hlDefBox);
+function hlCopyText(s){
+  const fb = () => { const ta = document.createElement('textarea'); ta.value = s; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, s.length); try { document.execCommand('copy'); } catch (e) {} ta.remove(); };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).catch(fb); else fb(); } catch (e) { fb(); }
+}
+function hlOpen(url){ const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+async function hlDefine(txt){
+  const word = txt.replace(/[“”"‘’'.,;:!?()]/g, ' ').trim().split(/\s+/).length === 1 ? txt.replace(/[“”"‘’.,;:!?()]/g, '').replace(/['’]s$/,'').trim() : txt;
+  const mw = 'https://www.merriam-webster.com/dictionary/' + encodeURIComponent(word);
+  const link = `<p style="margin:8px 0 0"><a href="${esc(mw)}" target="_blank" rel="noopener">Open in Merriam-Webster</a></p>`;
+  hlDefBox.innerHTML = `<button type="button" class="x" id="hlDefX">✕</button><h4>${esc(word)}</h4><p class="pos">Looking it up…</p>`;
+  hlDefBox.hidden = false; hlDefBox.querySelector('#hlDefX').onclick = () => { hlDefBox.hidden = true; };
+  try {
+    if (/\s/.test(word)) throw 0;
+    const r = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word.toLowerCase()));
+    if (!r.ok) throw 0;
+    const d = await r.json(), ms = (d[0] && d[0].meanings) || [];
+    if (!ms.length) throw 0;
+    hlDefBox.innerHTML = `<button type="button" class="x" id="hlDefX">✕</button><h4>${esc(d[0].word)}</h4>` + ms.slice(0, 3).map(m => `<p class="pos" style="margin:6px 0 0">${esc(m.partOfSpeech || '')}</p><ol>${m.definitions.slice(0, 3).map(x => `<li>${esc(x.definition)}</li>`).join('')}</ol>`).join('') + link;
+  } catch (e) {
+    hlDefBox.innerHTML = `<button type="button" class="x" id="hlDefX">✕</button><h4>${esc(word)}</h4><p class="pos">${navigator.onLine ? 'No quick definition found here.' : 'Definitions need an internet connection.'}</p>` + link;
+  }
+  hlDefBox.querySelector('#hlDefX').onclick = () => { hlDefBox.hidden = true; };
+}
 hlBar.querySelectorAll('button').forEach(b => b.addEventListener('click', hlAct));
 hlDot();
 
