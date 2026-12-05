@@ -139,6 +139,12 @@ button.mini{min-height:40px;padding:0 16px;font-size:15px;font-weight:600;border
 .chk input{width:24px;height:24px;flex:none;margin-top:1px;accent-color:var(--pencil)}
 .chk input:checked+span{color:var(--soft);text-decoration:line-through}
 .pen{background:var(--pencilbg);border-radius:12px;padding:12px 16px;margin:0 0 10px;font-size:calc(18px*var(--fs))}
+details.ans{border-left:4px solid var(--pencil);background:var(--pencilbg);border-radius:0 12px 12px 0;padding:8px 12px 6px;margin:-4px 0 18px}
+details.ans summary{cursor:pointer;list-style:none;font-size:13px;font-weight:700;color:var(--pencil);padding:4px 0}
+details.ans summary::-webkit-details-marker{display:none}
+details.ans summary::after{content:"  ▾  tap to hide";font-weight:400;color:var(--soft)}
+details.ans:not([open]) summary::after{content:"  ▸  tap to show"}
+details.ans .chk{padding:6px 4px}
 details.bk{background:var(--pencilbg);border-radius:12px;padding:12px 16px;margin:0 0 10px;font-size:calc(18px*var(--fs))}
 details.bk summary{cursor:pointer;font-weight:600}
 details.bk p{margin:8px 0 0;color:var(--soft)}
@@ -559,6 +565,14 @@ function renderClock(){
   else { p.className = 'pace bad'; p.textContent = 'Over by ' + mmss(-left) + ' · target was ' + s.by + ':00'; }
 }
 
+function ansFor(g, n){
+  const out = {}; if (!n || !n.listen) return out;
+  n.listen.forEach((t, i) => { const m = t.match(/^Paragraphs? (\d+)[^:]*:\s*/); let pn = m ? +m[1] : g.from; if (pn < g.from || pn > g.to) pn = g.from; (out[pn] = out[pn] || []).push({t: m ? t.slice(m[0].length) : t, i}); });
+  return out;
+}
+function ansBox(key, items){
+  return `<details class="ans" open><summary>Answer</summary>${items.map(({t, i}) => { const id = key + '-' + i; return `<label class="chk"><input type="checkbox" data-c="${id}" ${checks[id] ? 'checked' : ''}><span data-hl="ls:${id}">${esc(t)}</span></label>`; }).join('')}</details>`;
+}
 function listen(key, items){
   return items.map((t, i) => { const id = key + '-' + i; return `<label class="chk"><input type="checkbox" data-c="${id}" ${checks[id] ? 'checked' : ''}><span data-hl="ls:${id}">${esc(t)}</span></label>`; }).join('');
 }
@@ -674,7 +688,8 @@ function renderLesson(){
     const pk = String(g.from);
     h += `<h1 class="q" data-hl="q:${g.from}">${pronMark(esc(g.q), pk)}</h1>`;
     h += pronBox(pk);
-    h += g.paras.map(p => `<p class="para" data-hl="p:${p.n}"><sup>${p.n}</sup>${pronMark(esc(p.t).replace(READ_RE, '<mark class="rd">$&</mark>'), pk)}</p>`).join('');
+    const ans = ansFor(g, n);
+    h += g.paras.map(p => `<p class="para" data-hl="p:${p.n}"><sup>${p.n}</sup>${pronMark(esc(p.t).replace(READ_RE, '<mark class="rd">$&</mark>'), pk)}</p>` + (ans[p.n] ? ansBox('p' + g.from, ans[p.n]) : '')).join('');
     h += g.extra.map((x, xi) => x.cap ? `<div class="extra piccap" data-hl="x:${g.from}:${xi}"><span class="bd pic">Picture</span> ${esc(x.cap)}</div>` : `<div class="extra" data-hl="x:${g.from}:${xi}">${x.h ? `<h3>${esc(x.h)}</h3>` : ''}${x.t ? pronMark(esc(x.t), pk) : ''}</div>`).join('');
     for (let pn = g.from; pn <= g.to; pn++) if (curPics[pn]) h += `<figure class="lpic" data-zoom="${esc(curPics[pn])}"><img src="${esc(picSrc(curPics[pn]))}" alt="Picture for paragraph ${pn}"><figcaption>Tap to enlarge</figcaption></figure>`;
     if (n && n.picd) h += n.picd.map((t, i) => `<div class="picd"><p class="picdh">Picture description${n.picd.length > 1 ? ' ' + (i + 1) : ''} <span>as read in the audio</span></p><p data-hl="picd:${g.from}:${i}">${esc(t).replace(/ (\d+)\. /g, '<br><b>$1.</b> ')}</p></div>`).join('');
@@ -690,7 +705,6 @@ function renderLesson(){
     h += `<div class="notes">`;
     if (!n) h += `<div class="empty">No conductor notes for this paragraph yet.</div>`;
     else {
-      if (n.listen) h += `<p class="nl">Listen for</p>` + listen('p' + g.from, n.listen);
       if (n.em) h += `<p class="nl">Emphasis</p><div class="pen" data-hl="em:${g.from}">${esc(n.em)}</div>`;
       if (n.pic) h += `<p class="nl">Picture</p><div class="pen" data-hl="pic:${g.from}">${esc(n.pic)}</div>`;
       if (n.bk) h += `<p class="nl">Suggested aux questions</p>` + n.bk.map((b, i) => `<details class="bk"><summary><span data-hl="bkq:${g.from}:${i}">${esc(b.q)}</span></summary><p data-hl="bka:${g.from}:${i}">${esc(b.a)}</p></details>`).join('');
