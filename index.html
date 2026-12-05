@@ -171,7 +171,8 @@ mark.uh.sel{outline:2px solid currentColor;outline-offset:1px}
 #hlbar .sep{width:1px;background:var(--line);margin:4px 2px}
 #hlPick{display:inline-flex;align-items:center;gap:8px}
 #hlPick i{display:inline-block;width:20px;height:20px;border-radius:50%;border:1px solid var(--line)}
-[data-hl]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+[data-hl]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#hlbar .hint{flex-basis:100%;text-align:center;font-size:13px;color:var(--soft);margin:0 0 2px}
 #hlbar{position:fixed;left:50%;transform:translateX(-50%);flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 #hlbar button{min-height:48px;font-weight:600}
 #hlDel{background:var(--bad);color:var(--bg);border-color:var(--bad)}
@@ -999,7 +1000,7 @@ let hlT = null;
 document.addEventListener('touchstart', e => {
   if (e.touches.length !== 1){ if (hlT){ clearTimeout(hlT.timer); hlT = null; } return; }
   const t = e.touches[0], tgt = e.target && e.target.closest ? e.target.closest(HL_SEL) : null;
-  if (!tgt || !tgt.closest('#main')) return;
+  if (true || !tgt || !tgt.closest('#main')) return;
   hlT = {x: t.clientX, y: t.clientY, active: false};
   hlT.timer = setTimeout(() => { if (hlT && hlGlideStart(hlT.x, hlT.y)) hlT.active = true; }, 450);
 }, {passive: true});
@@ -1016,13 +1017,13 @@ document.addEventListener('touchmove', e => {
 }, {passive: false});
 document.addEventListener('touchend', e => { if (!hlT) return; clearTimeout(hlT.timer); if (hlT.active){ e.preventDefault(); hlGlideEnd(true); } hlT = null; }, {passive: false});
 document.addEventListener('touchcancel', () => { if (!hlT) return; clearTimeout(hlT.timer); if (hlT.active) hlGlideEnd(false); hlT = null; });
-document.addEventListener('contextmenu', e => { if (e.target && e.target.closest && e.target.closest(HL_SEL) && (!e.pointerType || e.pointerType !== 'mouse')) e.preventDefault(); });
+
 /* mouse (Mac): press and drag across the text */
 let hlM = null;
 document.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   const tgt = e.target && e.target.closest ? e.target.closest(HL_SEL) : null;
-  if (!tgt || !tgt.closest('#main')) return;
+  if (true || !tgt || !tgt.closest('#main')) return;
   hlM = {x: e.clientX, y: e.clientY, active: false};
 });
 document.addEventListener('mousemove', e => {
@@ -1035,15 +1036,16 @@ document.addEventListener('mouseup', () => { if (hlM && hlM.active) hlGlideEnd(t
 /* tap a highlight: colours, Delete and close. The Color button in the header opens the colours alone. */
 const hlBar = document.createElement('div');
 hlBar.id = 'hlbar'; hlBar.hidden = true;
-hlBar.innerHTML = HL_COLS.map((c, i) => `<button type="button" class="sw" data-c="${i}" style="background:${c}" aria-label="${HL_NAMES[i]}"></button>`).join('') + '<span class="sep" id="hlSep"></span><button type="button" id="hlDel">Delete</button><button type="button" id="hlX" aria-label="Close">✕</button>';
+hlBar.innerHTML = '<p class="hint" id="hlHint">Highlight selection</p>' + HL_COLS.map((c, i) => `<button type="button" class="sw" data-c="${i}" style="background:${c}" aria-label="${HL_NAMES[i]}"></button>`).join('') + '<span class="sep" id="hlSep"></span><button type="button" id="hlDel">Delete</button><button type="button" id="hlX" aria-label="Close">✕</button>';
 document.body.appendChild(hlBar);
 function hlDot(){ const d = document.querySelector('#hlPick i'); if (d) d.style.background = HL_COLS[hlColor]; }
 function hlShowBar(withDelete, cur){
   hlBar.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', +b.dataset.c === cur ? 'true' : 'false'));
   hlBar.querySelector('#hlDel').hidden = !withDelete; hlBar.querySelector('#hlSep').hidden = !withDelete;
+  hlBar.querySelector('#hlHint').hidden = !hlSel;
   hlBar.hidden = false;
 }
-function hlHide(){ hlBar.hidden = true; hlPending = null; document.querySelectorAll('mark.uh.sel').forEach(x => x.classList.remove('sel')); }
+function hlHide(){ hlBar.hidden = true; hlPending = null; hlSel = null; document.querySelectorAll('mark.uh.sel').forEach(x => x.classList.remove('sel')); }
 document.addEventListener('click', e => {
   if (!e.target || !e.target.closest || e.target.closest('#hlbar') || e.target.closest('#hlPick')) return;
   /* a glide that ends on a checkbox line or a tap-to-open heading must not tick it or open it */
@@ -1054,29 +1056,66 @@ document.addEventListener('click', e => {
     if (mk.closest('label, summary')) e.preventDefault();
     document.querySelectorAll('mark.uh.sel').forEach(x => x.classList.remove('sel'));
     el.querySelectorAll('mark.uh').forEach(x => { if (x.dataset.s === mk.dataset.s) x.classList.add('sel'); });
-    hlPending = {el, s: +mk.dataset.s};
-    const r = hlGet(el.dataset.hl).find(x => x[0] === hlPending.s);
-    hlShowBar(true, r ? hlC(r) : hlColor); return;
+    const pre = document.createRange(); pre.setStart(el, 0); pre.setEnd(mk, 0);
+    const off = pre.toString().length, k = el.dataset.hl;
+    const r = hlGet(k).find(x => x[0] <= off && off < x[1]) || hlGet(k).find(x => x[0] === +mk.dataset.s);
+    if (!r){ hlRepaintKey(k); return; }
+    hlSel = null; hlPending = {k, a: r[0], b: r[1]};
+    hlShowBar(true, hlC(r)); return;
   }
   if (!hlBar.hidden) hlHide();
 }, true);
 document.getElementById('hlPick').addEventListener('click', () => { if (!hlBar.hidden && !hlPending){ hlHide(); return; } hlHide(); hlShowBar(false, hlColor); });
+function hlRepaintKey(k){ document.querySelectorAll(HL_SEL).forEach(el => { if (el.dataset.hl === k){ delete el._hlMap; hlPaint(el); } }); }
+/* native selection: select text the normal iOS way (Copy, Look Up, Translate still work), then pick a colour */
+let hlSel = null, hlBarDown = 0, hlSelT = null;
+function hlSelPieces(range){
+  const out = [];
+  document.querySelectorAll('#main ' + HL_SEL).forEach(el => {
+    if (!range.intersectsNode(el)) return;
+    const len = el.textContent.length; let s = 0, e = len;
+    if (el.contains(range.startContainer)){ const r = document.createRange(); r.setStart(el, 0); r.setEnd(range.startContainer, range.startOffset); s = r.toString().length; }
+    if (el.contains(range.endContainer)){ const r = document.createRange(); r.setStart(el, 0); r.setEnd(range.endContainer, range.endOffset); e = r.toString().length; }
+    s = Math.max(0, Math.min(s, len)); e = Math.max(0, Math.min(e, len));
+    const txt = el.textContent; while (s < e && /\s/.test(txt[s])) s++; while (e > s && /\s/.test(txt[e - 1])) e--;
+    if (e > s) out.push([el.dataset.hl, s, e]);
+  });
+  return out;
+}
+hlBar.addEventListener('pointerdown', () => { hlBarDown = Date.now(); });
+hlBar.addEventListener('touchstart', () => { hlBarDown = Date.now(); }, {passive: true});
+document.addEventListener('selectionchange', () => {
+  clearTimeout(hlSelT);
+  hlSelT = setTimeout(() => {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount && !sel.isCollapsed){
+      const range = sel.getRangeAt(0), pieces = hlSelPieces(range);
+      if (pieces.length){ hlPending = null; document.querySelectorAll('mark.uh.sel').forEach(x => x.classList.remove('sel')); hlSel = pieces; hlShowBar(false, hlColor); return; }
+    }
+    if (hlSel && Date.now() - hlBarDown > 800) hlHide();
+  }, 200);
+});
 function hlSetColor(i){ hlColor = i; store.set('wtc-hlc', i); hlDot(); }
 function hlAct(e){
   e.preventDefault();
   const p = hlPending, t = e.currentTarget;
   if (t.classList.contains('sw')){
     const c = +t.dataset.c; hlSetColor(c);
-    if (p){
-      const k = p.el.dataset.hl, list = hlGet(k), r = list.find(x => x[0] === p.s);
-      if (r){ hlSet(k, hlAdd(list.filter(x => x !== r), [r[0], r[1], c])); hlPaint(p.el); }
+    if (hlSel){
+      const pieces = hlSel;
+      for (const [k, s, e2] of pieces){ hlSet(k, hlAdd(hlGet(k), [s, e2, c])); }
+      try { window.getSelection().removeAllRanges(); } catch (er) {}
+      pieces.forEach(([k]) => hlRepaintKey(k));
+    } else if (p){
+      const k = p.k, list = hlGet(k), r = list.find(x => x[0] === p.a && x[1] === p.b);
+      if (r){ hlSet(k, hlAdd(list.filter(x => x !== r), [r[0], r[1], c])); hlRepaintKey(k); }
     }
     hlHide(); return;
   }
   if (t.id === 'hlDel' && p){
-    const k = p.el.dataset.hl;
-    hlSet(k, hlGet(k).filter(r => r[0] !== p.s));
-    hlPaint(p.el);
+    const k = p.k;
+    hlSet(k, hlGet(k).filter(r => !(r[1] > p.a && r[0] < p.b)));
+    hlRepaintKey(k);
   }
   hlHide();
 }
