@@ -607,6 +607,20 @@ function wireMine(from){
     if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to remove'; return; }
     const list = myQs(from).slice(); list.splice(+b.dataset.delq, 1); saveMy(from, list); renderLesson();
   });
+  m.querySelectorAll('[data-editq]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.editq, cur = myQs(from)[i] || {q:'', a:''}, box = b.closest('details');
+    box.outerHTML = `<div class="addf" id="editBox"><label class="lab" for="edQ">Question</label><textarea id="edQ" rows="3">${esc(cur.q)}</textarea>
+      <label class="lab" for="edA">Answer to listen for (optional)</label><textarea id="edA" rows="3">${esc(cur.a || '')}</textarea>
+      <div class="msg bad" id="edErr"></div><div class="tools"><button id="saveE" class="primary">Save</button><button id="cancelE">Cancel</button></div></div>`;
+    const qEl = document.getElementById('edQ'); qEl.focus(); qEl.setSelectionRange(qEl.value.length, qEl.value.length);
+    qEl.oninput = () => { document.getElementById('edErr').textContent = ''; };
+    document.getElementById('cancelE').onclick = () => renderLesson();
+    document.getElementById('saveE').onclick = () => {
+      const q = qEl.value.trim(), a = document.getElementById('edA').value.trim();
+      if (!q){ document.getElementById('edErr').textContent = 'The question can’t be empty. Use Remove to delete it.'; return; }
+      const list = myQs(from).slice(); list[i] = {q, a}; saveMy(from, list); renderLesson();
+    };
+  });
   document.getElementById('addQ').onclick = () => {
     document.getElementById('addBox').innerHTML = `<div class="addf"><label class="lab" for="myQ">Question</label><textarea id="myQ" rows="2" placeholder="What does this show about Jehovah’s view of people of every language?"></textarea>
       <label class="lab" for="myA">Answer to listen for (optional)</label><textarea id="myA" rows="2" placeholder="He is impartial and wants people of all languages to hear."></textarea>
@@ -711,7 +725,7 @@ function renderLesson(){
       if (n.pt) h += `<p class="nl">Suggested point</p>` + n.pt.map((t, i) => `<div class="pen" data-hl="pt:${g.from}:${i}">${esc(t)}</div>`).join('');
     }
     const mine = myQs(g.from);
-    h += `<p class="nl">My aux questions</p>` + mine.map((x, i) => `<details class="bk mine"><summary>${esc(x.q)}</summary>${x.a ? `<p>${esc(x.a)}</p>` : ''}<p style="margin-top:10px"><button data-delq="${i}">Remove</button></p></details>`).join('');
+    h += `<p class="nl">My aux questions</p>` + mine.map((x, i) => `<details class="bk mine"><summary>${esc(x.q)}</summary>${x.a ? `<p>${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px"><button data-editq="${i}">Edit</button><button data-delq="${i}">Remove</button></p></details>`).join('');
     h += `<div id="addBox"><button id="addQ">+ Add my aux question</button></div>`;
     h += `</div>`;
   }
