@@ -611,11 +611,17 @@ function saveLocal(field, val, msgId){
 const wkKey = () => art.week || curKey;
 function myQs(from){ return ((mineAll[wkKey()] || {})[from]) || []; }
 function saveMy(from, list){ const w = mineAll[wkKey()] = mineAll[wkKey()] || {}; w[from] = list; store.set('wtc-my', mineAll); touch('my|' + wkKey() + '|' + from, list); }
+/* iPad: close the keyboard before the edit box is taken off the screen, or the home-screen app can lock up */
+function editDone(){
+  const a = document.activeElement, sy = window.scrollY, m = document.getElementById('main'), my = m ? m.scrollTop : 0;
+  const redraw = () => { renderLesson(); window.scrollTo(0, sy); const m2 = document.getElementById('main'); if (m2) m2.scrollTop = my; };
+  if (a && /^(TEXTAREA|INPUT)$/.test(a.tagName)){ a.blur(); setTimeout(redraw, 120); } else redraw();
+}
 function wireMine(from){
   const m = document.getElementById('main');
   m.querySelectorAll('[data-delq]').forEach(b => b.onclick = () => {
     if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to remove'; return; }
-    const list = myQs(from).slice(); list.splice(+b.dataset.delq, 1); saveMy(from, list); renderLesson();
+    const list = myQs(from).slice(); list.splice(+b.dataset.delq, 1); saveMy(from, list); editDone();
   });
   m.querySelectorAll('[data-editq]').forEach(b => b.onclick = () => {
     const i = +b.dataset.editq, cur = myQs(from)[i] || {q:'', a:''}, box = b.closest('details');
@@ -624,11 +630,11 @@ function wireMine(from){
       <div class="msg bad" id="edErr"></div><div class="tools"><button id="saveE" class="primary">Save</button><button id="cancelE">Cancel</button></div></div>`;
     const qEl = document.getElementById('edQ'); qEl.focus(); qEl.setSelectionRange(qEl.value.length, qEl.value.length);
     qEl.oninput = () => { document.getElementById('edErr').textContent = ''; };
-    document.getElementById('cancelE').onclick = () => renderLesson();
+    document.getElementById('cancelE').onclick = () => editDone();
     document.getElementById('saveE').onclick = () => {
       const q = qEl.value.trim(), a = document.getElementById('edA').value.trim();
       if (!q){ document.getElementById('edErr').textContent = 'The question can’t be empty. Use Remove to delete it.'; return; }
-      const list = myQs(from).slice(); list[i] = {q, a}; saveMy(from, list); renderLesson();
+      const list = myQs(from).slice(); list[i] = {q, a}; saveMy(from, list); editDone();
     };
   });
   document.getElementById('addQ').onclick = () => {
@@ -637,11 +643,11 @@ function wireMine(from){
       <div class="msg bad" id="myErr"></div><div class="tools"><button id="saveQ" class="primary">Save</button><button id="cancelQ">Cancel</button></div></div>`;
     const qEl = document.getElementById('myQ'); qEl.focus();
     qEl.oninput = () => { document.getElementById('myErr').textContent = ''; };
-    document.getElementById('cancelQ').onclick = () => renderLesson();
+    document.getElementById('cancelQ').onclick = () => editDone();
     document.getElementById('saveQ').onclick = () => {
       const q = qEl.value.trim(), a = document.getElementById('myA').value.trim();
       if (!q){ document.getElementById('myErr').textContent = 'Type your question first.'; return; }
-      saveMy(from, myQs(from).concat([{q, a}])); renderLesson();
+      saveMy(from, myQs(from).concat([{q, a}])); editDone();
     };
   };
 }
@@ -655,7 +661,7 @@ function wireBk(from){
   const m = document.getElementById('main'), orig = (notes && notes.g[from] && notes.g[from].bk) || [];
   m.querySelectorAll('[data-origbk]').forEach(b => b.onclick = () => {
     if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to replace your wording'; return; }
-    saveBk(from, +b.dataset.origbk, null); renderLesson();
+    saveBk(from, +b.dataset.origbk, null); editDone();
   });
   m.querySelectorAll('[data-editbk]').forEach(b => b.onclick = () => {
     const i = +b.dataset.editbk, o = orig[i] || {q:'', a:''}, cur = bkMine(from, i) || o, box = b.closest('details');
@@ -665,13 +671,13 @@ function wireBk(from){
       <div class="msg bad" id="bkErr"></div><div class="tools"><button id="saveBk" class="primary">Save</button><button id="cancelBk">Cancel</button></div></div>`;
     const qEl = document.getElementById('bkQ'); qEl.focus(); qEl.setSelectionRange(qEl.value.length, qEl.value.length);
     qEl.oninput = () => { document.getElementById('bkErr').textContent = ''; };
-    document.getElementById('cancelBk').onclick = () => renderLesson();
+    document.getElementById('cancelBk').onclick = () => editDone();
     document.getElementById('saveBk').onclick = () => {
       const q = qEl.value.trim(), a = document.getElementById('bkA').value.trim();
       if (!q){ document.getElementById('bkErr').textContent = 'The question can’t be empty.'; return; }
       const same = q === o.q && a === (o.a || '');
       if (!(bkMine(from, i) && q === bkMine(from, i).q && a === (bkMine(from, i).a || ''))) saveBk(from, i, same ? null : {q, a});
-      renderLesson();
+      editDone();
     };
   });
 }
@@ -679,7 +685,7 @@ function trMineGet(k){ const v = (locAll[wkKey()] || {})['tr' + k]; return typeo
 function wireTrEdit(k, orig){
   const clearHl = () => hlSet('trme:' + k, []);
   const ob = document.getElementById('trOrig');
-  if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } clearHl(); saveLocal('tr' + k, null, null); renderLesson(); };
+  if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } clearHl(); saveLocal('tr' + k, null, null); editDone(); };
   const btn = document.getElementById('trEdit'); if (!btn) return;
   btn.onclick = () => {
     const mine = trMineGet(k), cur = mine || orig || '';
@@ -687,12 +693,12 @@ function wireTrEdit(k, orig){
       <p class="hint">Saved on this iPad for this week only.</p>
       <div class="tools"><button id="trSave" class="primary">Save</button><button id="trCancel">Cancel</button></div></div>`;
     const ta = document.getElementById('trTa'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
-    document.getElementById('trCancel').onclick = () => renderLesson();
+    document.getElementById('trCancel').onclick = () => editDone();
     document.getElementById('trSave').onclick = () => {
       const t = ta.value.replace(/\s+/g, ' ').trim().replace(/^[“"]+|[”"]+$/g, '').trim();
       const val = (!t || t === orig) ? null : t;
       if (val !== mine) clearHl();
-      saveLocal('tr' + k, val, null); renderLesson();
+      saveLocal('tr' + k, val, null); editDone();
     };
   };
 }
@@ -707,15 +713,15 @@ function wireCloseEdit(){
       <div class="tools"><button id="closeSave" class="primary">Save</button><button id="closeCancel">Cancel</button>${mine && orig ? `<button id="closeOrig">Use Claude’s wording</button>` : ''}</div><p class="saved" id="closeSaved"></p></div>`;
     const ta = document.getElementById('closeTa'); ta.focus();
     const clearHl = () => { const w = hlAll[wkKey()] || {}; Object.keys(w).filter(k => k.startsWith('closeme:')).forEach(k => hlSet(k, [])); };
-    document.getElementById('closeCancel').onclick = () => renderLesson();
+    document.getElementById('closeCancel').onclick = () => editDone();
     document.getElementById('closeSave').onclick = () => {
       const ps = ta.value.replace(/\r/g, '').split(/\n\s*\n/).map(x => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
       const same = orig && ps.length === orig.length && ps.every((x, i) => x === orig[i]);
       if (JSON.stringify(ps) !== JSON.stringify(mine || [])) clearHl();
-      saveLocal('close', (!ps.length || same) ? null : ps, 'closeSaved'); renderLesson();
+      saveLocal('close', (!ps.length || same) ? null : ps, 'closeSaved'); editDone();
     };
     const ob = document.getElementById('closeOrig');
-    if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } clearHl(); saveLocal('close', null, 'closeSaved'); renderLesson(); };
+    if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } clearHl(); saveLocal('close', null, 'closeSaved'); editDone(); };
   };
 }
 function introMine(){ const v = (locAll[wkKey()] || {}).intro; return Array.isArray(v) && v.length ? v : null; }
@@ -730,15 +736,15 @@ function wireIntroEdit(){
       <div class="tools"><button id="introSave" class="primary">Save</button><button id="introCancel">Cancel</button>${mine && orig ? `<button id="introOrig">Use Claude’s wording</button>` : ''}</div><p class="saved" id="introSaved"></p></div>`;
     const ta = document.getElementById('introTa'); ta.focus();
     const clearHl = () => { const w = hlAll[wkKey()] || {}; Object.keys(w).filter(k => k.startsWith('introme:')).forEach(k => hlSet(k, [])); };
-    document.getElementById('introCancel').onclick = () => renderLesson();
+    document.getElementById('introCancel').onclick = () => editDone();
     document.getElementById('introSave').onclick = () => {
       const ps = ta.value.replace(/\r/g, '').split(/\n\s*\n/).map(x => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
       const same = orig && ps.length === orig.length && ps.every((x, i) => x === orig[i]);
       if (JSON.stringify(ps) !== JSON.stringify(mine || [])) clearHl();
-      saveLocal('intro', (!ps.length || same) ? null : ps, 'introSaved'); renderLesson();
+      saveLocal('intro', (!ps.length || same) ? null : ps, 'introSaved'); editDone();
     };
     const ob = document.getElementById('introOrig');
-    if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } clearHl(); saveLocal('intro', null, 'introSaved'); renderLesson(); };
+    if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } clearHl(); saveLocal('intro', null, 'introSaved'); editDone(); };
   };
 }
 function renderLesson(){
