@@ -675,6 +675,27 @@ function wireBk(from){
     };
   });
 }
+function trMineGet(k){ const v = (locAll[wkKey()] || {})['tr' + k]; return typeof v === 'string' && v.trim() ? v : null; }
+function wireTrEdit(k, orig){
+  const clearHl = () => hlSet('trme:' + k, []);
+  const ob = document.getElementById('trOrig');
+  if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } clearHl(); saveLocal('tr' + k, null, null); renderLesson(); };
+  const btn = document.getElementById('trEdit'); if (!btn) return;
+  btn.onclick = () => {
+    const mine = trMineGet(k), cur = mine || orig || '';
+    document.getElementById('trBox').innerHTML = `<div class="addf"><textarea id="trTa" rows="4" placeholder="Type what you’ll say to lead into the next part.">${esc(cur)}</textarea>
+      <p class="hint">Saved on this iPad for this week only.</p>
+      <div class="tools"><button id="trSave" class="primary">Save</button><button id="trCancel">Cancel</button></div></div>`;
+    const ta = document.getElementById('trTa'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    document.getElementById('trCancel').onclick = () => renderLesson();
+    document.getElementById('trSave').onclick = () => {
+      const t = ta.value.replace(/\s+/g, ' ').trim().replace(/^[“"]+|[”"]+$/g, '').trim();
+      const val = (!t || t === orig) ? null : t;
+      if (val !== mine) clearHl();
+      saveLocal('tr' + k, val, null); renderLesson();
+    };
+  };
+}
 function closeMine(){ const v = (locAll[wkKey()] || {}).close; return Array.isArray(v) && v.length ? v : null; }
 function wireCloseEdit(){
   const btn = document.getElementById('closeEdit'); if (!btn) return;
@@ -796,12 +817,14 @@ function renderLesson(){
   }
   const nx = screens[idx + 1];
   const trKey = s.type === 'g' ? String(s.g.from) : s.type;
-  const trText = notes && notes.tr && notes.tr[trKey];
+  const trOrig = notes && notes.tr && notes.tr[trKey], trMine = trMineGet(trKey), trText = trMine || trOrig;
   const nxg = nx && nx.type === 'g' ? nx.g : null;
-  if (nx && (trText || (nxg && nxg.sub))){
+  if (nx){
     h += `<div class="next${nxg && nxg.sub ? ' nsub' : ''}"><p class="nxh"><span>Transition to</span> ${label(nx)}</p>`;
     if (nxg && nxg.sub) h += `<p class="nsubl">New subheading: ${esc(nxg.sub)}</p>`;
-    if (trText) h += `<p class="trs" data-hl="tr:${trKey}">“${esc(trText)}”</p>`;
+    h += `<div id="trBox">`;
+    if (trText) h += `<p class="trs" data-hl="${trMine ? 'trme' : 'tr'}:${trKey}">“${esc(trText)}”</p>`;
+    h += `<p style="margin:10px 0 0;display:flex;gap:10px"><button type="button" id="trEdit" class="mini">✎ ${trText ? 'Edit' : 'Write a transition'}</button>${trMine && trOrig ? `<button type="button" id="trOrig" class="mini">Use Claude’s wording</button>` : ''}${trMine ? '<em class="edtag" style="align-self:center">Your wording</em>' : ''}</p></div>`;
     h += `</div>`;
   }
   if (s.type === 'intro'){
@@ -819,6 +842,7 @@ function renderLesson(){
   const pb = document.getElementById('prayBox'); if (pb) pb.oninput = () => saveLocal('pray', pb.value, 'praySaved');
   if (s.type === 'g'){ wireMine(s.g.from); wireBk(s.g.from); }
   if (s.type === 'intro') wireIntroEdit();
+  if (nx) wireTrEdit(trKey, trOrig);
   if (s.type === 'close') wireCloseEdit();
   m.querySelectorAll('[data-zoom]').forEach(f => f.onclick = () => { const o = document.createElement('div'); o.id = 'lbox'; o.innerHTML = `<img src="${esc(picSrc(f.dataset.zoom))}" alt="">`; o.onclick = () => o.remove(); document.body.appendChild(o); });
   const rj = document.getElementById('refJump');
