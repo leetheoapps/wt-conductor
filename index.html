@@ -702,6 +702,39 @@ function wireTrEdit(k, orig){
     };
   };
 }
+function changesText(){
+  const loc = locAll[wkKey()] || {}, my = mineAll[wkKey()] || {}, out = [];
+  const lbl = k => { const i = screens.findIndex(x => x.type === 'g' && String(x.g.from) === String(k)); return i >= 0 ? label(screens[i]) : 'Paragraph ' + k; };
+  const add = (head, orig, mine) => out.push('== ' + head + ' ==\nCLAUDE’S WORDING:\n' + (orig || '(none)') + '\n\nMY WORDING:\n' + mine);
+  if (Array.isArray(loc.intro) && loc.intro.length) add('Opening comments', notes && notes.intro ? notes.intro.join('\n\n') : '', loc.intro.join('\n\n'));
+  screens.forEach((s, i) => {
+    const k = s.type === 'g' ? String(s.g.from) : s.type, nx = screens[i + 1];
+    if (s.type === 'g'){
+      const bks = loc['bk' + k] || [], ob = (notes && notes.g[k] && notes.g[k].bk) || [];
+      bks.forEach((b, j) => { if (b && b.q) add(`Suggested aux question ${j + 1}, ${label(s)}`, ob[j] ? 'Q: ' + ob[j].q + '\nA: ' + (ob[j].a || '') : '', 'Q: ' + b.q + '\nA: ' + (b.a || '')); });
+      const mq = my[k] || [];
+      if (mq.length) out.push('== My own aux questions, ' + label(s) + ' ==\n' + mq.map(x => 'Q: ' + x.q + (x.a ? '\nA: ' + x.a : '')).join('\n\n'));
+    }
+    const t = loc['tr' + k];
+    if (nx && typeof t === 'string' && t.trim()) add(`Transition from ${label(s)} to ${label(nx)}`, notes && notes.tr && notes.tr[k] || '', t);
+  });
+  if (Array.isArray(loc.close) && loc.close.length) add('Closing comments', notes && notes.close ? notes.close.join('\n\n') : '', loc.close.join('\n\n'));
+  if (!out.length) return '';
+  return 'WATCHTOWER CONDUCTOR · MY WORDING CHANGES\n' + (art.week || '') + ' · ' + (art.title || '') + '\n' + out.length + (out.length === 1 ? ' change' : ' changes') + '\n\n' + out.join('\n\n');
+}
+function wireChanges(){
+  const msg = t => { const m = document.getElementById('chMsg'); if (m){ m.textContent = t; clearTimeout(m._t); m._t = setTimeout(() => { m.textContent = ''; }, 4000); } };
+  const copy = async txt => {
+    try { await navigator.clipboard.writeText(txt); return true; } catch (e) {}
+    try { const ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, txt.length); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
+  };
+  const cb = document.getElementById('chCopy'), sb = document.getElementById('chShare');
+  if (cb) cb.onclick = async () => { const t = changesText(); if (!t){ msg('You haven’t changed any wording this week.'); return; } msg(await copy(t) ? 'Copied. Paste it into a chat with Claude.' : 'Couldn’t copy. Try Share instead.'); };
+  if (sb){
+    if (!navigator.share) sb.style.display = 'none';
+    sb.onclick = async () => { const t = changesText(); if (!t){ msg('You haven’t changed any wording this week.'); return; } try { await navigator.share({title: 'My wording changes', text: t}); } catch (e) { if (e && e.name !== 'AbortError') msg(await copy(t) ? 'Couldn’t share, so it was copied instead.' : 'Couldn’t share or copy.'); } };
+  }
+}
 function closeMine(){ const v = (locAll[wkKey()] || {}).close; return Array.isArray(v) && v.length ? v : null; }
 function wireCloseEdit(){
   const btn = document.getElementById('closeEdit'); if (!btn) return;
@@ -784,6 +817,7 @@ function renderLesson(){
     }
     h += `<div class="endbox"><label class="endh" for="prayBox">Closing prayer</label><input id="prayBox" type="text" placeholder="Brother’s name" value="${esc(loc.pray || '')}"><p class="saved" id="praySaved"></p></div>`;
     h += `<p style="margin-top:24px"><button id="stopEnd" class="primary">Stop the clock</button></p>`;
+    h += `<div class="endbox"><p class="endh">Send my wording changes to Claude</p><p class="hint" style="margin:0 0 10px;color:var(--soft);font-size:15px">Gathers every change you made to this week's wording, each next to Claude's original. Share it straight into the Claude app, or copy it and paste it into a chat.</p><p style="display:flex;gap:10px;flex-wrap:wrap;margin:0"><button type="button" id="chShare" class="primary">Share…</button><button type="button" id="chCopy">Copy</button></p><p class="saved" id="chMsg"></p></div>`;
   } else {
     const g = s.g, n = notes && notes.g[g.from];
     if (g.sub) h += `<div class="subban"><span>New subheading · ${g.subN} of ${subTotal}</span><b>${esc(g.sub)}</b></div>`;
@@ -842,6 +876,7 @@ function renderLesson(){
   document.getElementById('jump').value = idx;
   document.getElementById('prevBtn').disabled = idx === 0;
   document.getElementById('nextBtn').textContent = idx === screens.length - 1 ? 'Done' : 'Next →';
+  if (s.type === 'close') wireChanges();
   const se = document.getElementById('stopEnd'); if (se) se.onclick = () => { pause(); renderClock(); };
   const ab = document.getElementById('annBox'); if (ab) ab.oninput = () => saveLocal('ann', ab.value, 'annSaved');
   const rb = document.getElementById('readBox'); if (rb) rb.oninput = () => saveLocal('reader', rb.value, 'readSaved');
