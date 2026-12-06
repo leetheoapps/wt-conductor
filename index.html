@@ -132,6 +132,7 @@ details.mine summary,details.mine p{white-space:pre-wrap}
 button.mini{min-height:40px;padding:0 16px;font-size:15px;font-weight:600;border-radius:10px}
 .introEd textarea{width:100%;min-height:300px;border:2px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel);color:inherit;font:calc(20px*var(--fs))/1.55 "Source Serif 4",serif;-webkit-user-select:text;user-select:text}
 .introEd .hint{margin:6px 0 10px;font-size:14px;color:var(--soft)}
+.addf .hint{margin:6px 0 4px;font-size:14px;color:var(--soft)}
 .scr{background:var(--bluebg);border-radius:12px;padding:14px 18px;margin:0 0 12px}
 .scr b{display:block;color:var(--blue);font-size:15px;margin-bottom:4px}
 .scr p{margin:0;font:calc(19px*var(--fs))/1.6 "Source Serif 4",serif}
@@ -644,6 +645,36 @@ function wireMine(from){
     };
   };
 }
+function bkMine(from, i){ const v = ((locAll[wkKey()] || {})['bk' + from] || [])[i]; return v && v.q ? v : null; }
+function saveBk(from, i, val){
+  const list = (((locAll[wkKey()] || {})['bk' + from]) || []).slice(); list[i] = val;
+  const w = hlAll[wkKey()] || {}; Object.keys(w).filter(k => k === 'bkqme:' + from + ':' + i || k === 'bkame:' + from + ':' + i).forEach(k => hlSet(k, []));
+  saveLocal('bk' + from, list.some(Boolean) ? list : null, null);
+}
+function wireBk(from){
+  const m = document.getElementById('main'), orig = (notes && notes.g[from] && notes.g[from].bk) || [];
+  m.querySelectorAll('[data-origbk]').forEach(b => b.onclick = () => {
+    if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to replace your wording'; return; }
+    saveBk(from, +b.dataset.origbk, null); renderLesson();
+  });
+  m.querySelectorAll('[data-editbk]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.editbk, o = orig[i] || {q:'', a:''}, cur = bkMine(from, i) || o, box = b.closest('details');
+    box.outerHTML = `<div class="addf" id="bkEditBox"><label class="lab" for="bkQ">Question</label><textarea id="bkQ" rows="3">${esc(cur.q)}</textarea>
+      <label class="lab" for="bkA">Answer to listen for</label><textarea id="bkA" rows="4">${esc(cur.a || '')}</textarea>
+      <p class="hint">Saved on this iPad for this week only.</p>
+      <div class="msg bad" id="bkErr"></div><div class="tools"><button id="saveBk" class="primary">Save</button><button id="cancelBk">Cancel</button></div></div>`;
+    const qEl = document.getElementById('bkQ'); qEl.focus(); qEl.setSelectionRange(qEl.value.length, qEl.value.length);
+    qEl.oninput = () => { document.getElementById('bkErr').textContent = ''; };
+    document.getElementById('cancelBk').onclick = () => renderLesson();
+    document.getElementById('saveBk').onclick = () => {
+      const q = qEl.value.trim(), a = document.getElementById('bkA').value.trim();
+      if (!q){ document.getElementById('bkErr').textContent = 'The question can’t be empty.'; return; }
+      const same = q === o.q && a === (o.a || '');
+      if (!(bkMine(from, i) && q === bkMine(from, i).q && a === (bkMine(from, i).a || ''))) saveBk(from, i, same ? null : {q, a});
+      renderLesson();
+    };
+  });
+}
 function closeMine(){ const v = (locAll[wkKey()] || {}).close; return Array.isArray(v) && v.length ? v : null; }
 function wireCloseEdit(){
   const btn = document.getElementById('closeEdit'); if (!btn) return;
@@ -755,7 +786,7 @@ function renderLesson(){
     else {
       if (n.em) h += `<p class="nl">Emphasis</p><div class="pen" data-hl="em:${g.from}">${esc(n.em)}</div>`;
       if (n.pic) h += `<p class="nl">Picture</p><div class="pen" data-hl="pic:${g.from}">${esc(n.pic)}</div>`;
-      if (n.bk) h += `<p class="nl">Suggested aux questions</p>` + n.bk.map((b, i) => `<details class="bk"><summary><span data-hl="bkq:${g.from}:${i}">${esc(b.q)}</span></summary><p data-hl="bka:${g.from}:${i}">${esc(b.a)}</p></details>`).join('');
+      if (n.bk) h += `<p class="nl">Suggested aux questions</p>` + n.bk.map((b, i) => { const e = bkMine(g.from, i), x = e || b, me = e ? 'me' : ''; return `<details class="bk"><summary><span data-hl="bkq${me}:${g.from}:${i}">${esc(x.q)}</span>${e ? ' <em class="edtag">Your wording</em>' : ''}</summary>${x.a ? `<p data-hl="bka${me}:${g.from}:${i}">${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px"><button data-editbk="${i}">✎ Edit</button>${e ? `<button data-origbk="${i}">Use Claude’s wording</button>` : ''}</p></details>`; }).join('');
       if (n.pt) h += `<p class="nl">Suggested point</p>` + n.pt.map((t, i) => `<div class="pen" data-hl="pt:${g.from}:${i}">${esc(t)}</div>`).join('');
     }
     const mine = myQs(g.from);
@@ -786,7 +817,7 @@ function renderLesson(){
   const ab = document.getElementById('annBox'); if (ab) ab.oninput = () => saveLocal('ann', ab.value, 'annSaved');
   const rb = document.getElementById('readBox'); if (rb) rb.oninput = () => saveLocal('reader', rb.value, 'readSaved');
   const pb = document.getElementById('prayBox'); if (pb) pb.oninput = () => saveLocal('pray', pb.value, 'praySaved');
-  if (s.type === 'g') wireMine(s.g.from);
+  if (s.type === 'g'){ wireMine(s.g.from); wireBk(s.g.from); }
   if (s.type === 'intro') wireIntroEdit();
   if (s.type === 'close') wireCloseEdit();
   m.querySelectorAll('[data-zoom]').forEach(f => f.onclick = () => { const o = document.createElement('div'); o.id = 'lbox'; o.innerHTML = `<img src="${esc(picSrc(f.dataset.zoom))}" alt="">`; o.onclick = () => o.remove(); document.body.appendChild(o); });
