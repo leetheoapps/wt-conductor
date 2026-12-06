@@ -644,6 +644,28 @@ function wireMine(from){
     };
   };
 }
+function closeMine(){ const v = (locAll[wkKey()] || {}).close; return Array.isArray(v) && v.length ? v : null; }
+function wireCloseEdit(){
+  const btn = document.getElementById('closeEdit'); if (!btn) return;
+  btn.onclick = () => {
+    const mine = closeMine(), orig = notes && notes.close && notes.close.length ? notes.close : null, cur = mine || orig || [];
+    btn.style.display = 'none';
+    document.getElementById('closeBox').innerHTML = `<div class="introEd"><textarea id="closeTa" rows="10" placeholder="Type your closing comments. Leave a blank line between paragraphs.">${esc(cur.join('\n\n'))}</textarea>
+      <p class="hint">Leave a blank line between paragraphs. Saved on this iPad for this week only.</p>
+      <div class="tools"><button id="closeSave" class="primary">Save</button><button id="closeCancel">Cancel</button>${mine && orig ? `<button id="closeOrig">Use Claude’s wording</button>` : ''}</div><p class="saved" id="closeSaved"></p></div>`;
+    const ta = document.getElementById('closeTa'); ta.focus();
+    const clearHl = () => { const w = hlAll[wkKey()] || {}; Object.keys(w).filter(k => k.startsWith('closeme:')).forEach(k => hlSet(k, [])); };
+    document.getElementById('closeCancel').onclick = () => renderLesson();
+    document.getElementById('closeSave').onclick = () => {
+      const ps = ta.value.replace(/\r/g, '').split(/\n\s*\n/).map(x => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+      const same = orig && ps.length === orig.length && ps.every((x, i) => x === orig[i]);
+      if (JSON.stringify(ps) !== JSON.stringify(mine || [])) clearHl();
+      saveLocal('close', (!ps.length || same) ? null : ps, 'closeSaved'); renderLesson();
+    };
+    const ob = document.getElementById('closeOrig');
+    if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } clearHl(); saveLocal('close', null, 'closeSaved'); renderLesson(); };
+  };
+}
 function introMine(){ const v = (locAll[wkKey()] || {}).intro; return Array.isArray(v) && v.length ? v : null; }
 function sayTime(ps){ const w = ps.join(' ').split(/\s+/).filter(Boolean).length, s = Math.max(15, Math.round(w / 2.5 / 15) * 15); return s < 60 ? 'about ' + s + ' seconds' : 'about ' + (s % 60 ? (s / 60).toFixed(1).replace('.0', '') : s / 60) + (s === 60 ? ' minute' : ' minutes'); }
 function wireIntroEdit(){
@@ -691,7 +713,10 @@ function renderLesson(){
     if (!art.review.length) h += `<div class="empty">No review questions were found in this article.</div>`;
   } else if (s.type === 'close'){
     h += `<p class="num">Conclusion</p><h1 class="q">Closing comments</h1>`;
-    h += notes ? `<div class="script">${notes.close.map((p, i) => `<p data-hl="close:${i}">${esc(p)}</p>`).join('')}</div>` : `<div class="empty">No conductor notes for this week yet. Bring the audience back to the theme text in your own words.</div>`;
+    const myClose = closeMine(), closeP = myClose || (notes && notes.close && notes.close.length ? notes.close : null);
+    h += `<div class="notes"><p class="nl nlrow"><span>What to say (${closeP ? sayTime(closeP) : 'about 30 seconds'})${myClose ? ' <em class="edtag">Your wording</em>' : ''}</span><button type="button" id="closeEdit" class="mini">✎ Edit</button></p><div id="closeBox">`;
+    h += closeP ? `<div class="script">${closeP.map((p, i) => `<p data-hl="${myClose ? 'closeme' : 'close'}:${i}">${esc(p)}</p>`).join('')}</div>` : `<div class="empty">No conductor notes for this week yet. Tap Edit to write your own, or bring the audience back to the theme text in your own words.</div>`;
+    h += `</div></div>`;
     const loc = locAll[wkKey()] || {};
     h += `<div class="endbox"><label class="endh" for="annBox">Local announcements</label><textarea id="annBox" rows="5" placeholder="Type any announcements here before the meeting.">${esc(loc.ann || '')}</textarea><p class="saved" id="annSaved"></p></div>`;
     if (art.songs[1]){
@@ -763,6 +788,7 @@ function renderLesson(){
   const pb = document.getElementById('prayBox'); if (pb) pb.oninput = () => saveLocal('pray', pb.value, 'praySaved');
   if (s.type === 'g') wireMine(s.g.from);
   if (s.type === 'intro') wireIntroEdit();
+  if (s.type === 'close') wireCloseEdit();
   m.querySelectorAll('[data-zoom]').forEach(f => f.onclick = () => { const o = document.createElement('div'); o.id = 'lbox'; o.innerHTML = `<img src="${esc(picSrc(f.dataset.zoom))}" alt="">`; o.onclick = () => o.remove(); document.body.appendChild(o); });
   const rj = document.getElementById('refJump');
   if (rj) rj.onclick = e => { e.preventDefault(); const b = document.getElementById('refbox'); b.scrollIntoView({behavior:'smooth', block:'center'}); const d = b.querySelector('details'); if (d) d.open = true; };
