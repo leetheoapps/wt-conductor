@@ -48,6 +48,7 @@ main{max-width:860px;margin:0 auto;padding:22px max(4vw,16px) 140px}
 .song span{display:block;font-size:14px;font-weight:600;margin-bottom:3px}
 .sref{display:block;font-style:normal;font-weight:600;font-size:16px;margin-top:6px}
 .endbox{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:14px 16px;margin:22px 0 0;max-width:760px}
+#annBox{font:600 calc(21px*var(--fs))/1.5 "Source Sans 3",sans-serif;overflow:hidden;resize:none;min-height:5em}
 .endh{display:block;font:700 calc(20px*var(--fs)) "Source Sans 3",sans-serif;margin-bottom:8px}
 .endbox textarea{min-height:140px;font-size:calc(18px*var(--fs))}
 .endbox input{width:100%;min-height:52px;border:1px solid var(--line);border-radius:10px;padding:0 14px;background:var(--bg);font-size:calc(22px*var(--fs));font-weight:600}
@@ -878,7 +879,13 @@ function renderLesson(){
   document.getElementById('nextBtn').textContent = idx === screens.length - 1 ? 'Done' : 'Next →';
   if (s.type === 'close') wireChanges();
   const se = document.getElementById('stopEnd'); if (se) se.onclick = () => { pause(); renderClock(); };
-  const ab = document.getElementById('annBox'); if (ab) ab.oninput = () => saveLocal('ann', ab.value, 'annSaved');
+  const ab = document.getElementById('annBox');
+  if (ab){
+    const fit = () => { ab.style.height = 'auto'; ab.style.height = (ab.scrollHeight + 4) + 'px'; };
+    ab.oninput = () => { fit(); saveLocal('ann', ab.value, 'annSaved'); };
+    fit(); requestAnimationFrame(fit); setTimeout(fit, 300);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  }
   const rb = document.getElementById('readBox'); if (rb) rb.oninput = () => saveLocal('reader', rb.value, 'readSaved');
   const pb = document.getElementById('prayBox'); if (pb) pb.oninput = () => saveLocal('pray', pb.value, 'praySaved');
   if (s.type === 'g'){ wireMine(s.g.from); wireBk(s.g.from); }
