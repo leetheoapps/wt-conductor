@@ -1,6 +1,6 @@
 // Watchtower Conductor offline helper. Online: always gets the newest page and weeks.
 // Offline (or very slow wifi): opens the copy saved on this iPad.
-const CACHE = 'wtc-171456df47';
+const CACHE = 'wtc-007473db92';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png', './weeks/index.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
