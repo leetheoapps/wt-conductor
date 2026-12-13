@@ -26,8 +26,8 @@ def parse(text):
             groups[cur['from']] = cur; mode = 'q'; part = None; continue
         rm = re.match(r'^Review (\d+)$', l)
         if rm: cur = {'q':'', 'a': []}; review.append(cur); mode = 'rq'; continue
-        if l.startswith('Suggested Opening Remarks'): mode = 'open'; continue
-        if l.startswith('Suggested Concluding Remarks'): mode = 'close'; continue
+        if re.match(r'^Suggested opening (remarks|comments)', l, re.I): mode = 'open'; continue
+        if re.match(r'^Suggested (concluding|closing) (remarks|comments)', l, re.I): mode = 'close'; continue
         if mode == 'open': opening.append(l); continue
         if mode == 'close': closing.append(l); continue
         if l == 'REVIEW QUESTIONS' or (l.isupper() and len(l) > 3 and not l.startswith('(')): continue
@@ -37,10 +37,14 @@ def parse(text):
         pm = re.match(r'^\(([a-c])\)\s+(.+\?)$', l)
         if pm and mode in ('q','a'):
             part = pm.group(1); cur['q'] += (' ' if cur['q'] else '') + l; mode = 'a'; cur.setdefault('parts', []).append(part); continue
-        if mode == 'q' and l.endswith('?'): cur['q'] = l; mode = 'a'; continue
-        am = re.match(r'^Auxiliary question:\s*(.+)$', l)
+        if mode == 'q':
+            mode = 'a'
+            if l.endswith('?'): cur['q'] = l; continue
+        am = re.match(r'^(?:Additional )?[Aa]uxiliary question:\s*(.+)$', l)
         if am: cur['bk'].append({'q': am.group(1), 'a': []}); mode = 'aux'; continue
         if re.match(r'^Additional thought:?$', l): mode = 'pt'; continue
+        if re.match(r'^Picture comment:?$', l): mode = 'pic'; continue
+        if mode == 'pic': cur['listen'].append({'t': 'Picture: ' + l.lstrip('- ').strip(), 'part': part, 'box': False}); continue
         if mode == 'aux': cur['bk'][-1]['a'].append(l.lstrip('- ').strip()); continue
         if mode == 'pt': cur['pt'].append(l.lstrip('- ').strip()); continue
         if l.startswith('Box'): cur['box'] = True; cur['listen'].append({'t': l, 'part': part, 'box': True, 'head': True}); continue
