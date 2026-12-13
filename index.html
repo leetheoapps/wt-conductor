@@ -1340,8 +1340,21 @@ function hlShowBar(withDelete, cur){
   hlBar.querySelector('#hlDel').hidden = !withDelete; hlBar.querySelector('#hlSep').hidden = !withDelete;
   ['hlCopy','hlDefine','hlFind'].forEach(id => { hlBar.querySelector('#' + id).hidden = !withDelete; });
   hlBar.hidden = false;
+  hlAutoHide();
 }
-function hlHide(){ hlBar.hidden = true; hlPending = null; hlSel = null; const dc = document.getElementById('hlDef'); if (dc) dc.hidden = true; document.querySelectorAll('mark.uh.sel').forEach(x => x.classList.remove('sel')); }
+/* the bar closes itself about 4 seconds after it appears (or after the last tap on it); it stays while a definition is open */
+let hlAutoT = 0;
+function hlAutoHide(){
+  clearTimeout(hlAutoT);
+  hlAutoT = setTimeout(function tick(){
+    const dc = document.getElementById('hlDef');
+    if (hlBar.hidden) return;
+    if (dc && !dc.hidden){ hlAutoT = setTimeout(tick, 4000); return; }
+    hlHide();
+  }, 4000);
+}
+hlBar.addEventListener('pointerdown', () => { if (!hlBar.hidden) hlAutoHide(); });
+function hlHide(){ clearTimeout(hlAutoT); hlBar.hidden = true; hlPending = null; hlSel = null; const dc = document.getElementById('hlDef'); if (dc) dc.hidden = true; document.querySelectorAll('mark.uh.sel').forEach(x => x.classList.remove('sel')); }
 document.addEventListener('click', e => {
   if (!e.target || !e.target.closest || e.target.closest('#hlbar') || e.target.closest('#hlDef') || e.target.closest('#hlPick')) return;
   /* a glide that ends on a checkbox line or a tap-to-open heading must not tick it or open it */
