@@ -194,6 +194,7 @@ mark.uh.sel{outline:2px solid currentColor;outline-offset:1px}
 #hlbar button{min-height:48px;font-weight:600}
 #hlDel{background:var(--bad);color:var(--bg);border-color:var(--bad)}
 #hlbar[hidden]{display:none!important}
+.bk.bkgone{background:transparent;border:1px dashed var(--line);border-radius:14px;padding:12px 16px;margin:8px 0}
 mark.uh.c6,:root mark.uh.c6{background:transparent!important;-webkit-text-decoration:underline #2f6fd6;text-decoration:underline #2f6fd6;text-decoration-thickness:2.5px;text-underline-offset:3px;text-decoration-skip-ink:none}
 :root[data-theme="dark"] mark.uh.c6{text-decoration-color:#6ea8ff}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) mark.uh.c6{text-decoration-color:#6ea8ff}}
@@ -724,8 +725,21 @@ function saveBk(from, i, val){
   const w = hlAll[wkKey()] || {}; Object.keys(w).filter(k => k === 'bkqme:' + from + ':' + i || k === 'bkame:' + from + ':' + i).forEach(k => hlSet(k, []));
   saveLocal('bk' + from, list.some(Boolean) ? list : null, null);
 }
+/* removing a suggested aux question: saved per week by its wording, so it stays removed on every device and can be put back */
+const bkShowGone = {};
+function bkHidden(from){ const v = (locAll[wkKey()] || {})['bkhide' + from]; return Array.isArray(v) ? v : []; }
 function wireBk(from){
   const m = document.getElementById('main'), orig = (notes && notes.g[from] && notes.g[from].bk) || [];
+  m.querySelectorAll('[data-hidebk]').forEach(b => b.onclick = () => {
+    if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to remove'; return; }
+    const o = orig[+b.dataset.hidebk]; if (!o) return;
+    const list = bkHidden(from).filter(q => q !== o.q).concat([o.q]); saveLocal('bkhide' + from, list, null); editDone();
+  });
+  m.querySelectorAll('[data-unhidebk]').forEach(b => b.onclick = () => {
+    const o = orig[+b.dataset.unhidebk]; if (!o) return;
+    const list = bkHidden(from).filter(q => q !== o.q); saveLocal('bkhide' + from, list.length ? list : null, null); editDone();
+  });
+  m.querySelectorAll('[data-gonebk]').forEach(b => b.onclick = () => { const k = wkKey() + '|' + from; bkShowGone[k] = !bkShowGone[k]; editDone(); });
   m.querySelectorAll('[data-origbk]').forEach(b => b.onclick = () => {
     if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to replace your wording'; return; }
     saveBk(from, +b.dataset.origbk, null); editDone();
@@ -779,6 +793,8 @@ function changesText(){
     if (s.type === 'g'){
       const bks = loc['bk' + k] || [], ob = (notes && notes.g[k] && notes.g[k].bk) || [];
       bks.forEach((b, j) => { if (b && b.q) add(`Suggested aux question ${j + 1}, ${label(s)}`, ob[j] ? 'Q: ' + ob[j].q + '\nA: ' + (ob[j].a || '') : '', 'Q: ' + b.q + '\nA: ' + (b.a || '')); });
+      const hidQ = Array.isArray(loc['bkhide' + k]) ? loc['bkhide' + k] : [];
+      if (hidQ.length) out.push('== Suggested aux questions I removed, ' + label(s) + ' ==\n' + hidQ.map(q => 'Q: ' + q).join('\n'));
       const mq = my[k] || [];
       if (mq.length) out.push('== My own aux questions, ' + label(s) + ' ==\n' + mq.map(x => 'Q: ' + x.q + (x.a ? '\nA: ' + x.a : '')).join('\n\n'));
     }
@@ -921,7 +937,17 @@ function renderLesson(){
     else {
       if (n.em) h += `<p class="nl">Emphasis</p><div class="pen" data-hl="em:${g.from}">${esc(n.em)}</div>`;
       if (n.pic) h += `<p class="nl">Picture</p><div class="pen" data-hl="pic:${g.from}">${esc(n.pic)}</div>`;
-      if (n.bk) h += `<p class="nl">Suggested aux questions</p>` + n.bk.map((b, i) => { const e = bkMine(g.from, i), x = e || b, me = e ? 'me' : ''; return `<details class="bk"><summary><span data-hl="bkq${me}:${g.from}:${i}">${esc(x.q)}</span>${e ? ' <em class="edtag">Your wording</em>' : ''}</summary>${x.a ? `<p data-hl="bka${me}:${g.from}:${i}">${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px"><button data-editbk="${i}">✎ Edit</button>${e ? `<button data-origbk="${i}">Use Claude’s wording</button>` : ''}</p></details>`; }).join('');
+      if (n.bk){
+        const hid = bkHidden(g.from), vis = [], gone = [];
+        n.bk.forEach((b, i) => (hid.includes(b.q) ? gone : vis).push(i));
+        if (vis.length || gone.length) h += `<p class="nl">Suggested aux questions</p>`;
+        h += vis.map(i => { const b = n.bk[i], e = bkMine(g.from, i), x = e || b, me = e ? 'me' : ''; return `<details class="bk"><summary><span data-hl="bkq${me}:${g.from}:${i}">${esc(x.q)}</span>${e ? ' <em class="edtag">Your wording</em>' : ''}</summary>${x.a ? `<p data-hl="bka${me}:${g.from}:${i}">${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap"><button data-editbk="${i}">✎ Edit</button>${e ? `<button data-origbk="${i}">Use Claude’s wording</button>` : ''}<button data-hidebk="${i}">Remove</button></p></details>`; }).join('');
+        if (gone.length){
+          const open = bkShowGone[wkKey() + '|' + g.from];
+          h += `<p style="margin:6px 0 0"><button type="button" class="mini" data-gonebk="1">${open ? 'Hide removed questions' : `Show removed questions (${gone.length})`}</button></p>`;
+          if (open) h += gone.map(i => `<div class="bk bkgone"><p style="margin:0;color:var(--soft)">${esc((bkMine(g.from, i) || n.bk[i]).q)}</p><p style="margin:8px 0 0"><button data-unhidebk="${i}">Put it back</button></p></div>`).join('');
+        }
+      }
       if (n.pt) h += `<p class="nl">Suggested point</p>` + n.pt.map((t, i) => `<div class="pen" data-hl="pt:${g.from}:${i}">${esc(t)}</div>`).join('');
     }
     const mine = myQs(g.from);
