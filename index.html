@@ -188,6 +188,12 @@ mark.uh.sel{outline:2px solid currentColor;outline-offset:1px}
 #hlbar button{min-height:48px;font-weight:600}
 #hlDel{background:var(--bad);color:var(--bg);border-color:var(--bad)}
 #hlbar[hidden]{display:none!important}
+mark.uh.c6,:root mark.uh.c6{background:transparent!important;-webkit-text-decoration:underline #2f6fd6;text-decoration:underline #2f6fd6;text-decoration-thickness:2.5px;text-underline-offset:3px;text-decoration-skip-ink:none}
+:root[data-theme="dark"] mark.uh.c6{text-decoration-color:#6ea8ff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) mark.uh.c6{text-decoration-color:#6ea8ff}}
+.sw.ul{background:var(--panel)!important;color:#2f6fd6;font-weight:800;font-size:20px;line-height:1}
+.sw.ul u,#hlPick i.ul u{text-decoration-color:#2f6fd6;text-decoration-thickness:2.5px;text-underline-offset:3px;color:#2f6fd6;text-decoration-line:underline}
+#hlPick i.ul{display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:14px;background:var(--panel)!important}
 </style>
 </head>
 <body>
@@ -611,6 +617,9 @@ function saveLocal(field, val, msgId){
   const m = document.getElementById(msgId); if (m){ m.textContent = syncUid ? 'Saved' : 'Saved on this device'; clearTimeout(m._t); m._t = setTimeout(() => { m.textContent = ''; }, 1500); }
 }
 const wkKey = () => art.week || curKey;
+/* own aux questions: highlights are keyed by the wording itself, so removing one never shifts another's highlights, and editing the words starts fresh */
+function myqKey(from, part, txt){ let h = 5381; for (let i = 0; i < txt.length; i++) h = ((h * 33) ^ txt.charCodeAt(i)) >>> 0; return 'my' + part + ':' + from + ':' + h.toString(36); }
+function myqClear(from, part, txt){ if (txt) hlSet(myqKey(from, part, txt), []); }
 function myQs(from){ return ((mineAll[wkKey()] || {})[from]) || []; }
 function saveMy(from, list){ const w = mineAll[wkKey()] = mineAll[wkKey()] || {}; w[from] = list; store.set('wtc-my', mineAll); touch('my|' + wkKey() + '|' + from, list); }
 /* iPad: close the keyboard before the edit box is taken off the screen, or the home-screen app can lock up */
@@ -623,7 +632,9 @@ function wireMine(from){
   const m = document.getElementById('main');
   m.querySelectorAll('[data-delq]').forEach(b => b.onclick = () => {
     if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to remove'; return; }
-    const list = myQs(from).slice(); list.splice(+b.dataset.delq, 1); saveMy(from, list); editDone();
+    const list = myQs(from).slice(), gone = list[+b.dataset.delq] || {}; list.splice(+b.dataset.delq, 1);
+    if (!list.some(x => x.q === gone.q)) myqClear(from, 'q', gone.q); if (gone.a && !list.some(x => x.a === gone.a)) myqClear(from, 'a', gone.a);
+    saveMy(from, list); editDone();
   });
   m.querySelectorAll('[data-editq]').forEach(b => b.onclick = () => {
     const i = +b.dataset.editq, cur = myQs(from)[i] || {q:'', a:''}, box = b.closest('details');
@@ -636,7 +647,7 @@ function wireMine(from){
     document.getElementById('saveE').onclick = () => {
       const q = qEl.value.trim(), a = document.getElementById('edA').value.trim();
       if (!q){ document.getElementById('edErr').textContent = 'The question can’t be empty. Use Remove to delete it.'; return; }
-      const list = myQs(from).slice(); list[i] = {q, a}; saveMy(from, list); editDone();
+      const list = myQs(from).slice(); if (cur.q !== q) myqClear(from, 'q', cur.q); if ((cur.a || '') !== a) myqClear(from, 'a', cur.a); list[i] = {q, a}; saveMy(from, list); editDone();
     };
   });
   document.getElementById('addQ').onclick = () => {
@@ -853,7 +864,7 @@ function renderLesson(){
       if (n.pt) h += `<p class="nl">Suggested point</p>` + n.pt.map((t, i) => `<div class="pen" data-hl="pt:${g.from}:${i}">${esc(t)}</div>`).join('');
     }
     const mine = myQs(g.from);
-    h += `<p class="nl">My aux questions</p>` + mine.map((x, i) => `<details class="bk mine"><summary>${esc(x.q)}</summary>${x.a ? `<p>${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px"><button data-editq="${i}">Edit</button><button data-delq="${i}">Remove</button></p></details>`).join('');
+    h += `<p class="nl">My aux questions</p>` + mine.map((x, i) => `<details class="bk mine"><summary><span data-hl="${myqKey(g.from, 'q', x.q)}">${esc(x.q)}</span></summary>${x.a ? `<p data-hl="${myqKey(g.from, 'a', x.a)}">${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px"><button data-editq="${i}">Edit</button><button data-delq="${i}">Remove</button></p></details>`).join('');
     h += `<div id="addBox"><button id="addQ">+ Add my aux question</button></div>`;
     h += `</div>`;
   }
@@ -1025,9 +1036,11 @@ let hlPreview = null, hlPending = null, hlJustGlided = 0;
 function hlTextNodes(el){ const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const a = []; let n; while ((n = w.nextNode())) a.push(n); return a; }
 function hlUnpaint(el){ el.querySelectorAll('mark.uh').forEach(mk => mk.replaceWith(...mk.childNodes)); el.normalize(); }
 /* colours like JW Library: 0 yellow, 1 green, 2 blue, 3 purple, 4 pink, 5 orange. A range is [start, end, colour]; older ranges without a colour are yellow. */
-const HL_COLS = ['#ffd84d', '#b5e39a', '#9fd8f8', '#cfb6f0', '#f8b4cf', '#ffc591'];
-const HL_NAMES = ['Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Orange'];
-let hlColor = Math.min(5, Math.max(0, +store.get('wtc-hlc', 0) || 0));
+/* 6 = blue underline instead of a highlight; like a colour, it replaces whatever was on that text, so a stretch is either highlighted or underlined */
+const HL_COLS = ['#ffd84d', '#b5e39a', '#9fd8f8', '#cfb6f0', '#f8b4cf', '#ffc591', 'transparent'];
+const HL_NAMES = ['Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Orange', 'Blue underline'];
+const HL_UL = 6;
+let hlColor = Math.min(6, Math.max(0, +store.get('wtc-hlc', 0) || 0));
 const hlC = r => (r[2] | 0);
 /* add a range: joins same-colour highlights it touches, and paints over other colours */
 function hlAdd(list, nr){
@@ -1177,9 +1190,9 @@ document.addEventListener('mouseup', () => { if (hlM && hlM.active) hlGlideEnd(t
 /* tap a highlight: colours, Delete and close. The Color button in the header opens the colours alone. */
 const hlBar = document.createElement('div');
 hlBar.id = 'hlbar'; hlBar.hidden = true;
-hlBar.innerHTML = HL_COLS.map((c, i) => `<button type="button" class="sw" data-c="${i}" style="background:${c}" aria-label="${HL_NAMES[i]}"></button>`).join('') + '<span class="sep" id="hlSep"></span><button type="button" class="tx" id="hlCopy">Copy</button><button type="button" class="tx" id="hlDefine">Define</button><button type="button" class="tx" id="hlFind" aria-label="Search on WOL">Search</button><button type="button" id="hlDel">Delete</button><button type="button" id="hlX" aria-label="Close">✕</button>';
+hlBar.innerHTML = HL_COLS.map((c, i) => i === HL_UL ? `<button type="button" class="sw ul" data-c="${i}" aria-label="${HL_NAMES[i]}"><u>U</u></button>` : `<button type="button" class="sw" data-c="${i}" style="background:${c}" aria-label="${HL_NAMES[i]}"></button>`).join('') + '<span class="sep" id="hlSep"></span><button type="button" class="tx" id="hlCopy">Copy</button><button type="button" class="tx" id="hlDefine">Define</button><button type="button" class="tx" id="hlFind" aria-label="Search on WOL">Search</button><button type="button" id="hlDel">Delete</button><button type="button" id="hlX" aria-label="Close">✕</button>';
 document.body.appendChild(hlBar);
-function hlDot(){ const d = document.querySelector('#hlPick i'); if (d) d.style.background = HL_COLS[hlColor]; }
+function hlDot(){ const d = document.querySelector('#hlPick i'); if (d){ const u = hlColor === HL_UL; d.style.background = u ? 'transparent' : HL_COLS[hlColor]; d.classList.toggle('ul', u); d.innerHTML = u ? '<u>U</u>' : ''; } }
 function hlShowBar(withDelete, cur){
   hlBar.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', +b.dataset.c === cur ? 'true' : 'false'));
   hlBar.querySelector('#hlDel').hidden = !withDelete; hlBar.querySelector('#hlSep').hidden = !withDelete;
