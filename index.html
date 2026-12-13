@@ -727,6 +727,47 @@ function saveBk(from, i, val){
 }
 /* removing a suggested aux question: saved per week by its wording, so it stays removed on every device and can be put back */
 const bkShowGone = {};
+/* suggested points: Leon's own wording ('pt'+group, by position) and removed ones ('pthide'+group, by Claude's wording), saved per week */
+const ptShowGone = {};
+function ptHidden(from){ const v = (locAll[wkKey()] || {})['pthide' + from]; return Array.isArray(v) ? v : []; }
+function ptMine(from, i){ const v = ((locAll[wkKey()] || {})['pt' + from] || [])[i]; return typeof v === 'string' && v.trim() ? v : null; }
+function savePt(from, i, val){
+  const list = (((locAll[wkKey()] || {})['pt' + from]) || []).slice(); list[i] = val;
+  hlSet('ptme:' + from + ':' + i, []);
+  saveLocal('pt' + from, list.some(Boolean) ? list : null, null);
+}
+function wirePt(from){
+  const m = document.getElementById('main'), orig = (notes && notes.g[from] && notes.g[from].pt) || [];
+  m.querySelectorAll('[data-hidept]').forEach(b => b.onclick = () => {
+    if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to remove'; return; }
+    const o = orig[+b.dataset.hidept]; if (!o) return;
+    saveLocal('pthide' + from, ptHidden(from).filter(t => t !== o).concat([o]), null); editDone();
+  });
+  m.querySelectorAll('[data-unhidept]').forEach(b => b.onclick = () => {
+    const o = orig[+b.dataset.unhidept]; if (!o) return;
+    const list = ptHidden(from).filter(t => t !== o); saveLocal('pthide' + from, list.length ? list : null, null); editDone();
+  });
+  m.querySelectorAll('[data-gonept]').forEach(b => b.onclick = () => { const k = wkKey() + '|' + from; ptShowGone[k] = !ptShowGone[k]; editDone(); });
+  m.querySelectorAll('[data-origpt]').forEach(b => b.onclick = () => {
+    if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to replace your wording'; return; }
+    savePt(from, +b.dataset.origpt, null); editDone();
+  });
+  m.querySelectorAll('[data-editpt]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.editpt, o = orig[i] || '', cur = ptMine(from, i) || o, box = b.closest('.ptbox');
+    box.outerHTML = `<div class="addf" id="ptEditBox"><label class="lab" for="ptT">Suggested point</label><textarea id="ptT" rows="4">${esc(cur)}</textarea>
+      <p class="hint">Saved for this week.</p>
+      <div class="msg bad" id="ptErr"></div><div class="tools"><button id="savePt" class="primary">Save</button><button id="cancelPt">Cancel</button></div></div>`;
+    const ta = document.getElementById('ptT'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.oninput = () => { document.getElementById('ptErr').textContent = ''; };
+    document.getElementById('cancelPt').onclick = () => editDone();
+    document.getElementById('savePt').onclick = () => {
+      const t = ta.value.trim();
+      if (!t){ document.getElementById('ptErr').textContent = 'The point can’t be empty. Use Remove instead.'; return; }
+      if (t !== (ptMine(from, i) || o)) savePt(from, i, t === o ? null : t);
+      editDone();
+    };
+  });
+}
 function bkHidden(from){ const v = (locAll[wkKey()] || {})['bkhide' + from]; return Array.isArray(v) ? v : []; }
 function wireBk(from){
   const m = document.getElementById('main'), orig = (notes && notes.g[from] && notes.g[from].bk) || [];
@@ -793,6 +834,10 @@ function changesText(){
     if (s.type === 'g'){
       const bks = loc['bk' + k] || [], ob = (notes && notes.g[k] && notes.g[k].bk) || [];
       bks.forEach((b, j) => { if (b && b.q) add(`Suggested aux question ${j + 1}, ${label(s)}`, ob[j] ? 'Q: ' + ob[j].q + '\nA: ' + (ob[j].a || '') : '', 'Q: ' + b.q + '\nA: ' + (b.a || '')); });
+      const pts = loc['pt' + k] || [], op = (notes && notes.g[k] && notes.g[k].pt) || [];
+      pts.forEach((t, j) => { if (typeof t === 'string' && t.trim()) add(`Suggested point ${j + 1}, ${label(s)}`, op[j] || '', t); });
+      const hidP = Array.isArray(loc['pthide' + k]) ? loc['pthide' + k] : [];
+      if (hidP.length) out.push('== Suggested points I removed, ' + label(s) + ' ==\n' + hidP.join('\n'));
       const hidQ = Array.isArray(loc['bkhide' + k]) ? loc['bkhide' + k] : [];
       if (hidQ.length) out.push('== Suggested aux questions I removed, ' + label(s) + ' ==\n' + hidQ.map(q => 'Q: ' + q).join('\n'));
       const mq = my[k] || [];
@@ -948,7 +993,17 @@ function renderLesson(){
           if (open) h += gone.map(i => `<div class="bk bkgone"><p style="margin:0;color:var(--soft)">${esc((bkMine(g.from, i) || n.bk[i]).q)}</p><p style="margin:8px 0 0"><button data-unhidebk="${i}">Put it back</button></p></div>`).join('');
         }
       }
-      if (n.pt) h += `<p class="nl">Suggested point</p>` + n.pt.map((t, i) => `<div class="pen" data-hl="pt:${g.from}:${i}">${esc(t)}</div>`).join('');
+      if (n.pt){
+        const hid = ptHidden(g.from), vis = [], gone = [];
+        n.pt.forEach((t, i) => (hid.includes(t) ? gone : vis).push(i));
+        if (vis.length || gone.length) h += `<p class="nl">Suggested point${n.pt.length > 1 ? 's' : ''}</p>`;
+        h += vis.map(i => { const e = ptMine(g.from, i); return `<div class="pen ptbox" id="pt-${i}"><div data-hl="${e ? 'ptme' : 'pt'}:${g.from}:${i}">${esc(e || n.pt[i])}</div>${e ? ' <em class="edtag">Your wording</em>' : ''}<p style="margin:10px 0 0;display:flex;gap:10px;flex-wrap:wrap"><button data-editpt="${i}">✎ Edit</button>${e ? `<button data-origpt="${i}">Use Claude’s wording</button>` : ''}<button data-hidept="${i}">Remove</button></p></div>`; }).join('');
+        if (gone.length){
+          const open = ptShowGone[wkKey() + '|' + g.from];
+          h += `<p style="margin:6px 0 0"><button type="button" class="mini" data-gonept="1">${open ? 'Hide removed points' : `Show removed points (${gone.length})`}</button></p>`;
+          if (open) h += gone.map(i => `<div class="bk bkgone"><p style="margin:0;color:var(--soft)">${esc(ptMine(g.from, i) || n.pt[i])}</p><p style="margin:8px 0 0"><button data-unhidept="${i}">Put it back</button></p></div>`).join('');
+        }
+      }
     }
     const mine = myQs(g.from);
     h += `<p class="nl">My aux questions</p>` + mine.map((x, i) => `<details class="bk mine"><summary><span data-hl="${myqKey(g.from, 'q', x.q)}">${esc(x.q)}</span></summary>${x.a ? `<p data-hl="${myqKey(g.from, 'a', x.a)}">${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px"><button data-editq="${i}">Edit</button><button data-delq="${i}">Remove</button></p></details>`).join('');
@@ -987,7 +1042,7 @@ function renderLesson(){
   }
   const rb = document.getElementById('readBox'); if (rb) rb.oninput = () => saveLocal('reader', rb.value, 'readSaved');
   const pb = document.getElementById('prayBox'); if (pb) pb.oninput = () => saveLocal('pray', pb.value, 'praySaved');
-  if (s.type === 'g'){ wireMine(s.g.from); wireBk(s.g.from); wireRefNotes(s.g.from); }
+  if (s.type === 'g'){ wireMine(s.g.from); wireBk(s.g.from); wirePt(s.g.from); wireRefNotes(s.g.from); }
   if (s.type === 'intro') wireIntroEdit();
   if (nx) wireTrEdit(trKey, trOrig);
   if (s.type === 'close') wireCloseEdit();
