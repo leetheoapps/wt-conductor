@@ -117,6 +117,10 @@ details.ref summary{cursor:pointer;font-weight:700;color:var(--vio)}
 details.ref .tap{font-weight:400;font-size:14px;color:var(--soft);margin-left:10px}
 details.ref[open] .tap{display:none}
 details.ref p{margin:8px 0 0;font-family:"Source Serif 4",serif;line-height:1.6}
+.refnote{margin:12px 0 4px;padding:10px 12px;border-left:4px solid var(--vio);background:var(--viobg);border-radius:8px}
+.refnote .rnh{margin:0 0 4px;font:700 14px "Source Sans 3",sans-serif;color:var(--vio);text-transform:uppercase;letter-spacing:.04em}
+.refnote p{margin:6px 0 0}
+details.ref .rnbtn{margin:10px 0 2px;display:flex;gap:10px;font-family:"Source Sans 3",sans-serif}
 details.mine{border:1px solid var(--pencil)}
 details.mine summary,details.mine p{white-space:pre-wrap}
 .addf{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
@@ -686,6 +690,32 @@ function wireMine(from){
     };
   };
 }
+var refOpen = null;
+function refNote(from, ri){ const v = ((locAll[wkKey()] || {})['rn' + from] || {})[ri]; return typeof v === 'string' && v.trim() ? v : ''; }
+function wireRefNotes(from){
+  const m = document.getElementById('main');
+  m.querySelectorAll('[data-editrn]').forEach(b => b.onclick = () => {
+    const ri = +b.dataset.editrn, cur = refNote(from, ri), row = b.parentNode, box = b.closest('details');
+    refOpen = from + ':' + ri;
+    const old = box.querySelector('.refnote'); if (old) old.remove();
+    row.outerHTML = `<div class="addf"><label class="lab" for="rnTa">My notes</label><textarea id="rnTa" rows="5" placeholder="Add your own notes on this reference. Leave a blank line between paragraphs.">${esc(cur)}</textarea>
+      <p class="hint">Saved on this iPad (and synced) for this week.</p>
+      <div class="tools"><button id="rnSave" class="primary">Save</button><button id="rnCancel">Cancel</button>${cur ? '<button id="rnDel">Delete my notes</button>' : ''}</div><p class="saved" id="rnSaved"></p></div>`;
+    const ta = document.getElementById('rnTa'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    const paras = t => t.replace(/\r/g, '').split(/\n\s*\n/).map(x => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+    const put = val => {
+      const oldP = paras(cur), newP = paras(val || '');
+      oldP.forEach((x, xi) => myqMove(from, 'rn' + ri + '_' + xi, x, newP[xi] || ''));
+      const map = Object.assign({}, (locAll[wkKey()] || {})['rn' + from] || {});
+      if (newP.length) map[ri] = newP.join('\n\n'); else delete map[ri];
+      saveLocal('rn' + from, Object.keys(map).length ? map : null, 'rnSaved'); editDone();
+    };
+    document.getElementById('rnCancel').onclick = () => editDone();
+    document.getElementById('rnSave').onclick = () => put(ta.value);
+    const db = document.getElementById('rnDel');
+    if (db) db.onclick = () => { if (!db.dataset.armed){ db.dataset.armed = 1; db.textContent = 'Tap again to delete'; return; } put(''); };
+  });
+}
 function bkMine(from, i){ const v = ((locAll[wkKey()] || {})['bk' + from] || [])[i]; return v && v.q ? v : null; }
 function saveBk(from, i, val){
   const list = (((locAll[wkKey()] || {})['bk' + from]) || []).slice(); list[i] = val;
@@ -883,7 +913,7 @@ function renderLesson(){
       for (const p of g.paras) for (const m of p.t.matchAll(/\(([^()]*?\d+:\d+[^()]*?)\)/g)) refs.push(m[1].replace(/^(Read|See also|read)\s+/,'').replace(/\.$/,''));
       if (refs.length) h += `<div class="cites"><p class="nl" style="margin-top:0;color:var(--blue)">Cited in this paragraph</p><p style="margin:0">${refs.map(esc).join(' · ')}</p><p style="margin:6px 0 0;color:var(--soft);font-size:14px">Verse text appears for weeks Claude has prepared. Open these in JW Library for now.</p></div>`;
     }
-    if (refs.length) h += `<div class="refbox" id="refbox"><p class="refh">Reference material · ${refs.length} ${refs.length > 1 ? 'items' : 'item'}</p>` + refs.map((r, ri) => `<details class="ref"><summary>${esc(r.t)}<span class="tap">Tap to open</span></summary><p data-hl="ref:${g.from}:${ri}">${esc(r.b)}</p></details>`).join('') + `</div>`;
+    if (refs.length) h += `<div class="refbox" id="refbox"><p class="refh">Reference material · ${refs.length} ${refs.length > 1 ? 'items' : 'item'}</p>` + refs.map((r, ri) => { const rn = refNote(g.from, ri); return `<details class="ref"${refOpen === g.from + ':' + ri ? ' open' : ''}><summary>${esc(r.t)}<span class="tap">Tap to open</span></summary><p data-hl="ref:${g.from}:${ri}">${esc(r.b)}</p>${rn ? `<div class="refnote"><p class="rnh">My notes</p>${rn.split(/\n\s*\n/).map((x, xi) => `<p data-hl="${myqKey(g.from, 'rn' + ri + '_' + xi, x)}">${esc(x)}</p>`).join('')}</div>` : ''}<p class="rnbtn"><button type="button" data-editrn="${ri}" class="mini">✎ ${rn ? 'Edit my notes' : 'Add my notes'}</button></p></details>`; }).join('') + `</div>`;
     h += `<div class="notes">`;
     if (!n) h += `<div class="empty">No conductor notes for this paragraph yet.</div>`;
     else {
@@ -929,7 +959,7 @@ function renderLesson(){
   }
   const rb = document.getElementById('readBox'); if (rb) rb.oninput = () => saveLocal('reader', rb.value, 'readSaved');
   const pb = document.getElementById('prayBox'); if (pb) pb.oninput = () => saveLocal('pray', pb.value, 'praySaved');
-  if (s.type === 'g'){ wireMine(s.g.from); wireBk(s.g.from); }
+  if (s.type === 'g'){ wireMine(s.g.from); wireBk(s.g.from); wireRefNotes(s.g.from); }
   if (s.type === 'intro') wireIntroEdit();
   if (nx) wireTrEdit(trKey, trOrig);
   if (s.type === 'close') wireCloseEdit();
