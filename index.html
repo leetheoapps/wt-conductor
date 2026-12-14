@@ -44,6 +44,12 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px so
 main{max-width:860px;margin:0 auto;padding:22px max(4vw,16px) 140px}
 .pnum{display:inline-block;background:var(--bluebg);color:var(--blue);font:700 calc(26px*var(--fs))/1.2 "Source Sans 3",sans-serif;padding:10px 18px;border-radius:12px;margin:0 0 14px}
 .pnum span{font-weight:400;font-size:.7em;opacity:.8}
+.pnrow{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;margin:0 0 14px}
+.pnrow .pnum{margin:0;flex:0 0 auto}
+.pnadd{margin-left:auto;flex:0 0 auto;min-height:48px;padding:0 18px;border:1.5px dashed #d9bd55;background:#fffbe8;color:#7a5c00;border-radius:12px;font:600 16px "Source Sans 3",sans-serif}
+.pnmemo{flex:0 1 46%;min-width:260px;margin-left:auto}
+.pnmemo textarea{min-height:110px}
+:root[data-theme="dark"] .pnadd{background:rgba(240,200,60,.1);color:#e8c860;border-color:rgba(240,200,60,.4)}
 .song{display:inline-block;background:var(--pencilbg);color:var(--pencil);border:1px solid var(--pencil);border-radius:12px;padding:10px 18px;margin:0 0 16px;font:700 calc(24px*var(--fs))/1.2 "Source Sans 3",sans-serif}
 .song span{display:block;font-size:14px;font-weight:600;margin-bottom:3px}
 .sref{display:block;font-style:normal;font-weight:600;font-size:16px;margin-top:6px}
@@ -697,6 +703,23 @@ function wireMemo(){
   ta.oninput = () => { clearTimeout(t); t = setTimeout(save, 600); };
   ta.onblur = save;
 }
+/* a quick note for one question group, typed during the study ('pn'+group, saved per week, saves as you type) */
+const pnOpen = {};
+function pnGet(from){ const v = (locAll[wkKey()] || {})['pn' + from]; return typeof v === 'string' ? v : ''; }
+function pnBox(from){
+  const v = pnGet(from);
+  if (!v && !pnOpen[wkKey() + '|' + from]) return `<button type="button" class="pnadd" id="pnAdd">📝 + Note</button>`;
+  return `<div class="memo pnmemo"><label for="pnTa">📝 My note</label><textarea id="pnTa" placeholder="A note for this paragraph…">${esc(v)}</textarea><span class="hint" id="pnMsg"></span></div>`;
+}
+function wirePn(from){
+  const k = wkKey() + '|' + from, add = document.getElementById('pnAdd');
+  if (add) add.onclick = () => { pnOpen[k] = 1; const row = add.closest('.pnrow'); add.outerHTML = pnBox(from); wirePn(from); const ta = document.getElementById('pnTa'); if (ta) ta.focus(); };
+  const ta = document.getElementById('pnTa'); if (!ta) return;
+  let t = 0;
+  const save = () => { clearTimeout(t); const v = ta.value.trim() ? ta.value : null; if ((v || '') !== pnGet(from)) saveLocal('pn' + from, v, 'pnMsg'); };
+  ta.oninput = () => { clearTimeout(t); t = setTimeout(save, 600); };
+  ta.onblur = () => { save(); if (!ta.value.trim()){ delete pnOpen[k]; const box = ta.closest('.pnmemo'); setTimeout(() => { if (box && box.isConnected && document.activeElement !== ta){ box.outerHTML = pnBox(from); wirePn(from); } }, 150); } };
+}
 function wireMine(from){
   const m = document.getElementById('main');
   m.querySelectorAll('[data-delq]').forEach(b => b.onclick = () => {
@@ -991,7 +1014,7 @@ function renderLesson(){
     const g = s.g, n = notes && notes.g[g.from];
     if (g.sub) h += `<div class="subban"><span>New subheading · ${g.subN} of ${subTotal}</span><b>${esc(g.sub)}</b></div>`;
     const lastP = art.groups.length ? art.groups[art.groups.length - 1].to : 0;
-    h += `<p class="pnum">${label(s)} <span>of ${lastP}</span></p>`;
+    h += `<div class="pnrow"><p class="pnum">${label(s)} <span>of ${lastP}</span></p>${pnBox(g.from)}</div>`;
     const refs = g.fns.map(k => { const f = art.foot.find(x => x.k === k); return f ? {t:'Article footnote ' + k, b:f.t} : null; }).filter(Boolean).concat((n && n.ref) || []);
     if (g.reads.length || g.pic || refs.length) h += `<div class="badges">${badges(g)}${refs.length ? `<a href="#refbox" class="bd refb" id="refJump">Reference · ${refs.length}</a>` : ''}</div>`;
     const pk = String(g.from);
@@ -1084,7 +1107,7 @@ function renderLesson(){
   const rb = document.getElementById('readBox'); if (rb) rb.oninput = () => saveLocal('reader', rb.value, 'readSaved');
   const pb = document.getElementById('prayBox'); if (pb) pb.oninput = () => saveLocal('pray', pb.value, 'praySaved');
   if (s.type === 'intro') wireMemo();
-  if (s.type === 'g'){ wireMine(s.g.from); wireBk(s.g.from); wirePt(s.g.from); wireRefNotes(s.g.from); }
+  if (s.type === 'g'){ wirePn(s.g.from); wireMine(s.g.from); wireBk(s.g.from); wirePt(s.g.from); wireRefNotes(s.g.from); }
   wirePron();
   if (s.type === 'intro') wireIntroEdit();
   if (nx) wireTrEdit(trKey, trOrig);
