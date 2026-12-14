@@ -47,8 +47,11 @@ main{max-width:860px;margin:0 auto;padding:22px max(4vw,16px) 140px}
 .pnrow{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;margin:0 0 14px}
 .pnrow .pnum{margin:0;flex:0 0 auto}
 .pnadd{margin-left:auto;flex:0 0 auto;min-height:48px;padding:0 18px;border:1.5px dashed #d9bd55;background:#fffbe8;color:#7a5c00;border-radius:12px;font:600 16px "Source Sans 3",sans-serif}
-.pnmemo{flex:0 1 46%;min-width:260px;margin-left:auto}
-.pnmemo textarea{min-height:110px}
+.memo.pnmemo{flex:0 1 auto;min-width:240px;max-width:62%;margin-left:auto}
+.memo.pnmemo textarea{flex:none;min-height:0;resize:none;overflow:hidden;font-size:calc(23px*var(--fs));line-height:1.35}
+.memo.pnmemo:focus-within{flex:0 1 62%}
+.memo.pnmemo:focus-within textarea{min-height:110px}
+.memo.pnmemo .hint:empty{display:none}
 :root[data-theme="dark"] .pnadd{background:rgba(240,200,60,.1);color:#e8c860;border-color:rgba(240,200,60,.4)}
 .song{display:inline-block;background:var(--pencilbg);color:var(--pencil);border:1px solid var(--pencil);border-radius:12px;padding:10px 18px;margin:0 0 16px;font:700 calc(24px*var(--fs))/1.2 "Source Sans 3",sans-serif}
 .song span{display:block;font-size:14px;font-weight:600;margin-bottom:3px}
@@ -709,7 +712,7 @@ function pnGet(from){ const v = (locAll[wkKey()] || {})['pn' + from]; return typ
 function pnBox(from){
   const v = pnGet(from);
   if (!v && !pnOpen[wkKey() + '|' + from]) return `<button type="button" class="pnadd" id="pnAdd">📝 + Note</button>`;
-  return `<div class="memo pnmemo"><label for="pnTa">📝 My note</label><textarea id="pnTa" placeholder="A note for this paragraph…">${esc(v)}</textarea><span class="hint" id="pnMsg"></span></div>`;
+  return `<div class="memo pnmemo"><label for="pnTa">📝 My note</label><textarea id="pnTa" rows="1" placeholder="A note for this paragraph…">${esc(v)}</textarea><span class="hint" id="pnMsg"></span></div>`;
 }
 function wirePn(from){
   const k = wkKey() + '|' + from, add = document.getElementById('pnAdd');
@@ -717,8 +720,22 @@ function wirePn(from){
   const ta = document.getElementById('pnTa'); if (!ta) return;
   let t = 0;
   const save = () => { clearTimeout(t); const v = ta.value.trim() ? ta.value : null; if ((v || '') !== pnGet(from)) saveLocal('pn' + from, v, 'pnMsg'); };
-  ta.oninput = () => { clearTimeout(t); t = setTimeout(save, 600); };
-  ta.onblur = () => { save(); if (!ta.value.trim()){ delete pnOpen[k]; const box = ta.closest('.pnmemo'); setTimeout(() => { if (box && box.isConnected && document.activeElement !== ta){ box.outerHTML = pnBox(from); wirePn(from); } }, 150); } };
+  /* fit the box to the note: grow while typing, shrink to just the words when done */
+  const box = ta.closest('.pnmemo');
+  const fit = () => {
+    if (document.activeElement === ta){ box.style.width = ''; }
+    else {
+      const cs = getComputedStyle(ta), c = fit.c || (fit.c = document.createElement('canvas').getContext('2d'));
+      c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+      const w = Math.max(...ta.value.split('\n').map(l => c.measureText(l).width), c.measureText('📝 My note').width);
+      box.style.width = Math.ceil(w + 2 + parseFloat(getComputedStyle(box).paddingLeft) * 2 + 6) + 'px';
+    }
+    ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px';
+  };
+  requestAnimationFrame(fit);
+  ta.onfocus = () => requestAnimationFrame(fit);
+  ta.oninput = () => { fit(); clearTimeout(t); t = setTimeout(save, 600); };
+  ta.onblur = () => { save(); requestAnimationFrame(fit); if (!ta.value.trim()){ delete pnOpen[k]; const box = ta.closest('.pnmemo'); setTimeout(() => { if (box && box.isConnected && document.activeElement !== ta){ box.outerHTML = pnBox(from); wirePn(from); } }, 150); } };
 }
 function wireMine(from){
   const m = document.getElementById('main');
