@@ -111,8 +111,10 @@ mark.rd{background:var(--bluebg);color:var(--blue);font-weight:600;padding:1px 4
 .subban span{display:block;font-size:14px;font-weight:600;opacity:.85;margin-bottom:4px}
 .subban b{display:block;font:700 calc(24px*var(--fs))/1.25 "Source Sans 3",sans-serif;text-wrap:balance}
 .cites{border-left:3px solid var(--blue);border-radius:0;padding:4px 0 4px 16px;margin:6px 0 10px}
-details.cite{padding:10px 0;border-bottom:1px solid var(--line)}
-details.cite:last-child{border-bottom:0}
+.citerow{display:flex;flex-wrap:wrap;gap:0 6px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.citerow:last-child{border-bottom:0}
+details.cite{flex:1 1 0;min-width:0}.cited{color:var(--blue)}
+.citerow .addf{flex:1 0 100%;margin:0 0 10px}.citerow.editing .sig,.citerow.editing .cited{display:none}
 details.cite summary{cursor:pointer;list-style:none;font-size:calc(18px*var(--fs))}
 details.cite summary::-webkit-details-marker{display:none}
 details.cite summary b{color:var(--blue)}
@@ -142,7 +144,7 @@ details.cite[open] summary b::after{content:"  ▾"}
 .tick{flex:none;display:block;padding:10px 3px 12px 14px;margin:-10px -3px -12px -14px;cursor:pointer}.tick input{display:block;cursor:pointer}
 .chk:has(input:checked) .anstx{color:var(--soft);text-decoration:line-through}
 /* returns typed in an edit box show as line breaks and blank lines (Leon, Dec 26, 2026) */
-[data-hl^="ls:"],[data-hl^="bk"],[data-hl^="my"],[data-hl^="pt"],[data-hl^="tr"]{white-space:pre-line}
+[data-hl^="ls:"],[data-hl^="bk"],[data-hl^="my"],[data-hl^="pt"],[data-hl^="tr"],.sig{white-space:pre-line}
 /* never offer to reload the page while something is being edited: unsaved typing would be lost */
 body:has(.addf textarea) #updbtn,body:has(.introEd textarea) #updbtn{display:none}
 .anstag{display:inline-block;font-style:normal;font-weight:600;font-size:14px;color:var(--blue);margin-left:4px}
@@ -711,6 +713,37 @@ function hlFollow(list, a, b){
   }
   return out;
 }
+/* Leon's own wording for the line under a cited verse: saved per week as 'ct'+group, by position (Dec 26, 2026) */
+function citeMine(from, i){ const v = ((locAll[wkKey()] || {})['ct' + from] || [])[i]; return typeof v === 'string' && v.trim() ? v : null; }
+/* an edit box already open in the answers or verses: go to it instead of opening a second one, so nothing typed is lost */
+function editOpen(){ const o = document.querySelector('#main .addf textarea'); if (!o) return false; o.focus(); o.scrollIntoView({block: 'center'}); return true; }
+function wireCite(from){
+  const m = document.getElementById('main'), orig = (notes && notes.g[from] && notes.g[from].cite) || [];
+  const save = (i, val) => {
+    const list = (((locAll[wkKey()] || {})['ct' + from]) || []).slice(); for (let q = 0; q < i; q++) if (list[q] === undefined) list[q] = null;
+    list[i] = val; saveLocal('ct' + from, list.some(Boolean) ? list : null, null); editDone();
+  };
+  m.querySelectorAll('[data-editcite]').forEach(b => b.onclick = () => {
+    if (editOpen()) return;
+    const i = +b.dataset.editcite, c = orig[i]; if (!c) return;
+    const mine = citeMine(from, i), now = mine || c.s || '', row = b.closest('.citerow'), box = document.createElement('div'); box.className = 'addf';
+    box.innerHTML = `<label class="lab" for="ctTa">About ${esc(c.r)}</label><textarea id="ctTa" rows="2">${esc(now)}</textarea>
+      <p class="hint">Saved for this week.</p>
+      <div class="msg bad" id="ctErr"></div><div class="tools"><button type="button" id="ctSave" class="primary">Save</button><button type="button" id="ctCancel">Cancel</button>${mine ? '<button type="button" id="ctOrig">Use Claude’s wording</button>' : ''}</div>`;
+    row.classList.add('editing'); row.prepend(box);
+    const ta = document.getElementById('ctTa'), fit = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; };
+    fit(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.oninput = () => { fit(); document.getElementById('ctErr').textContent = ''; };
+    document.getElementById('ctCancel').onclick = () => editDone();
+    document.getElementById('ctSave').onclick = () => {
+      const t = tidy(ta.value);
+      if (!t){ document.getElementById('ctErr').textContent = 'This line can’t be empty.'; return; }
+      if (t === now) editDone(); else save(i, t === c.s ? null : t);
+    };
+    const ob = document.getElementById('ctOrig');
+    if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } save(i, null); };
+  });
+}
 function wireAns(g){
   const m = document.getElementById('main'), all = Object.values(ansFor(g, notes && notes.g[g.from])).flat(), from = g.from;
   const save = (i, now, val) => {
@@ -721,7 +754,7 @@ function wireAns(g){
     saveLocal('ls' + from, list.some(Boolean) ? list : null, null); editDone();
   };
   m.querySelectorAll('[data-editans]').forEach(b => b.onclick = () => {
-    const open = document.getElementById('ansTa'); if (open){ open.focus(); open.scrollIntoView({block: 'center'}); return; }
+    if (editOpen()) return;
     const i = +b.dataset.editans, x = all.find(y => y.i === i); if (!x) return;
     const mine = ansMine(from, i), now = mine || x.t, box = document.createElement('div'); box.className = 'addf'; box.style.margin = '6px 0 12px';
     box.innerHTML = `<label class="lab" for="ansTa">Answer</label><textarea id="ansTa" rows="3">${esc(now)}</textarea>
@@ -813,7 +846,9 @@ function saveMy(from, list){ const w = mineAll[wkKey()] = mineAll[wkKey()] || {}
 /* iPad: close the keyboard before the edit box is taken off the screen, or the home-screen app can lock up */
 function editDone(){
   const a = document.activeElement, sy = window.scrollY, m = document.getElementById('main'), my = m ? m.scrollTop : 0;
-  const redraw = () => { renderLesson(); window.scrollTo(0, sy); const m2 = document.getElementById('main'); if (m2) m2.scrollTop = my; };
+  /* keep the answer box and the verses opened or closed just as they were */
+  const D = '#main details.ans, #main details.cite', was = [...document.querySelectorAll(D)].map(d => d.open), at = idx;
+  const redraw = () => { renderLesson(); const ds = document.querySelectorAll(D); if (at === idx && ds.length === was.length) ds.forEach((d, i) => { d.open = was[i]; }); window.scrollTo(0, sy); const m2 = document.getElementById('main'); if (m2) m2.scrollTop = my; };
   if (a && /^(TEXTAREA|INPUT)$/.test(a.tagName)){ a.blur(); setTimeout(redraw, 120); } else redraw();
 }
 /* a general note for this week, typed in the box beside the opening song; saves as you type */
@@ -1022,6 +1057,8 @@ function changesText(){
     if (s.type === 'g'){
       const as = loc['ls' + k] || [], oa = Object.values(ansFor(s.g, notes && notes.g[k])).flat();
       as.forEach((t, j) => { const o = oa.find(x => x.i === j); if (typeof t === 'string' && t.trim()) add(`Answer ${j + 1}, ${o && o.lab ? o.lab : label(s)}`, o ? o.t : '', t); });
+      const ct = loc['ct' + k] || [], oc = (notes && notes.g[k] && notes.g[k].cite) || [];
+      ct.forEach((t, j) => { if (typeof t === 'string' && t.trim()) add(`About ${oc[j] ? oc[j].r : 'cited verse ' + (j + 1)}, ${label(s)}`, oc[j] ? oc[j].s : '', t); });
       const bks = loc['bk' + k] || [], ob = (notes && notes.g[k] && notes.g[k].bk) || [];
       bks.forEach((b, j) => { if (b && b.q) add(`Suggested aux question ${j + 1}, ${label(s)}`, ob[j] ? 'Q: ' + ob[j].q + '\nA: ' + (ob[j].a || '') : '', 'Q: ' + b.q + '\nA: ' + (b.a || '')); });
       const pts = loc['pt' + k] || [], op = (notes && notes.g[k] && notes.g[k].pt) || [];
@@ -1167,7 +1204,7 @@ function renderLesson(){
     for (let pn = g.from; pn <= g.to; pn++) if (curPics[pn]) h += `<figure class="lpic" data-zoom="${esc(curPics[pn])}"><img src="${esc(picSrc(curPics[pn]))}" alt="Picture for paragraph ${pn}"><figcaption>Tap to enlarge</figcaption></figure>`;
     if (n && n.picd) h += n.picd.map((t, i) => `<div class="picd"><p class="picdh">Picture description${n.picd.length > 1 ? ' ' + (i + 1) : ''} <span>as read in the audio</span></p><p data-hl="picd:${g.from}:${i}">${esc(t).replace(/ (\d+)\. /g, '<br><b>$1.</b> ')}</p></div>`).join('');
     if (n && n.cite){
-      h += `<div class="cites"><p class="nl" style="margin-top:0;color:var(--blue)">Cited in this paragraph</p>` + n.cite.map((c, ci) => `<details class="cite"><summary><b>${esc(c.r)}</b>${c.long ? ' <span class="lg">long account · summary</span>' : ''}<span class="sig">${esc(c.s)}</span></summary><p class="vt" data-hl="cite:${g.from}:${ci}">${c.v.map(v => (c.v.length > 1 ? `<sup>${v[0]}</sup>` : '') + esc(v[1])).join(' ')}</p></details>`).join('') + `</div>`;
+      h += `<div class="cites"><p class="nl" style="margin-top:0;color:var(--blue)">Cited in this paragraph</p>` + n.cite.map((c, ci) => { const mine = citeMine(g.from, ci); return `<div class="citerow"><details class="cite"><summary><b>${esc(c.r)}</b>${c.long ? ' <span class="lg">long account · summary</span>' : ''}<span class="sig">${esc(mine || c.s)}${mine ? ' <em class="edtag anstag">Your wording</em>' : ''}</span></summary><p class="vt" data-hl="cite:${g.from}:${ci}">${c.v.map(v => (c.v.length > 1 ? `<sup>${v[0]}</sup>` : '') + esc(v[1])).join(' ')}</p></details><button type="button" class="ansed cited" data-editcite="${ci}" aria-label="Edit what is said about ${esc(c.r)}">✎</button></div>`; }).join('') + `</div>`;
     } else if (!n) {
       const refs = [];
       for (const p of g.paras) for (const m of p.t.matchAll(/\(([^()]*?\d+:\d+[^()]*?)\)/g)) refs.push(m[1].replace(/^(Read|See also|read)\s+/,'').replace(/\.$/,''));
@@ -1232,7 +1269,7 @@ function renderLesson(){
   const rb = document.getElementById('readBox'); if (rb) rb.oninput = () => saveLocal('reader', rb.value, 'readSaved');
   const pb = document.getElementById('prayBox'); if (pb) pb.oninput = () => saveLocal('pray', pb.value, 'praySaved');
   if (s.type === 'intro') wireMemo();
-  if (s.type === 'g'){ wirePn(s.g.from); wireMine(s.g.from); wireBk(s.g.from); wirePt(s.g.from); wireAns(s.g); wireRefNotes(s.g.from); }
+  if (s.type === 'g'){ wirePn(s.g.from); wireMine(s.g.from); wireBk(s.g.from); wirePt(s.g.from); wireAns(s.g); wireCite(s.g.from); wireRefNotes(s.g.from); }
   wirePron();
   if (s.type === 'intro') wireIntroEdit();
   if (nx) wireTrEdit(trKey, trOrig);
@@ -1670,7 +1707,7 @@ startSync();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
   /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
      nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
-  var MY='f87c2ccdbe',touched=false,busy=false;
+  var MY='e695734180',touched=false,busy=false;
   ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
   function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
   function check(){
