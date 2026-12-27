@@ -834,8 +834,20 @@ function audStart(ref, w, inf, again){
   el.addEventListener('error', () => { if (!ok()) return; const c = 'E' + ((el.error || {}).code || 0); if (again || !navigator.onLine){ audFail(ref, w, c); return; } audInfo(w, true).then(i => { if (ok()) audStart(ref, w, i, true); }).catch(() => { if (ok()) audFail(ref, w, c); }); });
   el.src = inf.u + '#t=' + seg[0][0];
   const pr = el.play(); if (pr) pr.catch(e => { if (ok() && e.name === 'NotAllowedError'){ aud.st = 'again'; audPaint(); } });
-  setTimeout(() => { if (ok() && aud.st === 'wait') audFail(ref, w, 'W' + el.readyState + el.networkState); }, 12000);
-  const tick = () => { if (!ok()) return; if (aud.st === 'play' && !el.seeking && el.currentTime >= seg[n][1] - 0.05){ if (n + 1 < seg.length){ n++; el.currentTime = seg[n][0]; } else { audStop(); return; } } setTimeout(tick, 80); }; tick();
+  /* Go by whether the sound is really moving, never by a "playing" signal: Leon's iPad doesn't always send it, and a timer that trusted it cut paragraph 1 off after 12 seconds */
+  let at = -1, moved = Date.now();
+  const tick = () => {
+    if (!ok()) return;
+    const t = el.currentTime;
+    if (el.paused || el.seeking){ if (aud.st === 'pause' || aud.st === 'again') moved = Date.now(); }
+    else if (t !== at){
+      if (at >= 0 && t > at){ moved = Date.now(); if (t < seg[n][0] - 0.7) place(); else if (aud.st !== 'play'){ aud.st = 'play'; audPaint(); } }
+      if (aud.st === 'play' && t >= seg[n][1] - 0.05){ if (n + 1 < seg.length){ n++; el.currentTime = seg[n][0]; } else { audStop(); return; } }
+    }
+    at = t;
+    if (Date.now() - moved > 20000){ audFail(ref, w, 'W' + el.readyState + el.networkState); return; }
+    setTimeout(tick, 80);
+  }; tick();
 }
 function audTap(ref){
   const w = audWhat(ref); if (!w) return; const mine = aud.ref === ref;
@@ -1843,7 +1855,7 @@ startSync();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
   /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
      nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
-  var MY='15709a95b6',touched=false,busy=false;
+  var MY='14a402a3a6',touched=false,busy=false;
   ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
   function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
   function check(){
