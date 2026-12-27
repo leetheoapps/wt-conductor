@@ -147,6 +147,11 @@ details.cite[open] summary b::after{content:"  ▾"}
 [data-hl^="ls:"],[data-hl^="bk"],[data-hl^="my"],[data-hl^="pt"],[data-hl^="tr"],.sig{white-space:pre-line}
 /* never offer to reload the page while something is being edited: unsaved typing would be lost */
 body:has(.addf textarea) #updbtn,body:has(.introEd textarea) #updbtn{display:none}
+/* swipe left or right to turn the page */
+body{touch-action:pan-y pinch-zoom}
+@keyframes inR{from{transform:translateX(56px);opacity:.25}to{transform:none;opacity:1}}
+@keyframes inL{from{transform:translateX(-56px);opacity:.25}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:no-preference){#main.swR{animation:inR .2s ease-out}#main.swL{animation:inL .2s ease-out}}
 .anstag{display:inline-block;font-style:normal;font-weight:600;font-size:14px;color:var(--blue);margin-left:4px}
 .anslab{margin:10px 0 2px;font:700 calc(16px*var(--fs)) "Source Sans 3",sans-serif;color:var(--soft)}
 .refh{margin:0 0 10px;font:700 calc(18px*var(--fs)) "Source Sans 3",sans-serif;color:var(--vio)}
@@ -1549,6 +1554,33 @@ document.addEventListener('touchend', e => { if (!hlT) return; clearTimeout(hlT.
 document.addEventListener('contextmenu', e => { if (e.target && e.target.closest && e.target.closest(HL_SEL) && (!e.pointerType || e.pointerType !== 'mouse')) e.preventDefault(); });
 document.addEventListener('touchcancel', () => { if (!hlT) return; clearTimeout(hlT.timer); if (hlT.active) hlGlideEnd(false); hlT = null; });
 
+/* Swipe (Leon, Dec 26, 2026): a quick sideways flick turns the page, left = Next, right = Back. Holding still first is a highlight, up and down is a scroll,
+   and nothing turns while something is being typed. The outer edges are left to the iPad's own gestures. */
+let sw = null;
+const swOff = () => view !== 'lesson' || !!document.querySelector('#main .addf textarea, #main .introEd textarea') || /^(TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') || ((document.activeElement || {}).tagName === 'INPUT' && document.activeElement.type !== 'checkbox');
+document.addEventListener('touchstart', e => {
+  const t = e.touches[0], g = e.target && e.target.closest ? e.target : document.body;
+  sw = (e.touches.length === 1 && !swOff() && t.clientX > 22 && t.clientX < innerWidth - 22 && !g.closest('header, #foot, #hlbar, #hlDef, #updbtn, textarea, select, input[type=text]')) ? {x: t.clientX, y: t.clientY, t0: Date.now(), moved: 0} : null;
+}, {passive: true});
+document.addEventListener('touchmove', e => {
+  if (!sw) return;
+  if (e.touches.length !== 1 || (hlT && hlT.active)){ sw = null; return; }
+  const t = e.touches[0], dx = Math.abs(t.clientX - sw.x), dy = Math.abs(t.clientY - sw.y);
+  if (!sw.moved && dx + dy > 10){ if (Date.now() - sw.t0 > 400){ sw = null; return; } sw.moved = 1; }
+  if (dy > 24 && dy > dx * 0.6) sw = null;
+}, {passive: true});
+document.addEventListener('touchcancel', () => { sw = null; });
+document.addEventListener('touchend', e => {
+  const s = sw; sw = null; if (!s || !s.moved || e.touches.length) return;
+  const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+  if (Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy) || Date.now() - s.t0 > 900) return;
+  const to = idx + (dx < 0 ? 1 : -1); if (to < 0 || to >= screens.length) return;
+  if (!hlBar.hidden) hlHide();
+  go(to);
+  const m = document.getElementById('main'); m.classList.remove('swR', 'swL'); void m.offsetWidth; m.classList.add(dx < 0 ? 'swR' : 'swL');
+  setTimeout(() => m.classList.remove('swR', 'swL'), 260);
+});
+
 /* mouse (Mac): press and drag across the text */
 let hlM = null;
 document.addEventListener('mousedown', e => {
@@ -1707,7 +1739,7 @@ startSync();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
   /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
      nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
-  var MY='e695734180',touched=false,busy=false;
+  var MY='47b56c4e8a',touched=false,busy=false;
   ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
   function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
   function check(){
