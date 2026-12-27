@@ -40,6 +40,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px so
 .wk{flex:1 1 220px}
 .wk b{display:block;font-size:15px}.wk span{font-size:14px;color:var(--soft)}
 .clock{font:600 34px/1 "Source Sans 3",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.offby{font:600 14px/1.2 "Source Sans 3",sans-serif;color:var(--soft);margin-top:5px;white-space:nowrap;font-variant-numeric:tabular-nums}.offby.bad{color:var(--bad)}
 .pace{font-size:14px;margin-top:4px;color:var(--soft)}.pace.ok{color:var(--ok)}.pace.bad{color:var(--bad)}
 .bar{height:4px;background:var(--line);border-radius:2px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue);width:0;transition:width .3s}
 main{max-width:860px;margin:0 auto;padding:22px max(4vw,16px) 140px}
@@ -270,6 +271,7 @@ mark.uh.c6,:root mark.uh.c6{background:transparent!important;-webkit-text-decora
     <div class="wk"><b id="wkTitle">Watchtower Study</b><span id="wkSub"></span></div>
     <div style="text-align:right">
       <div class="clock" id="clock">0:00</div>
+      <div class="offby" id="offBy"></div>
     </div>
   </div>
   <div class="hrow" style="margin-top:8px">
@@ -684,16 +686,43 @@ function jumpLabel(s){
 const mmss = sec => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec/60) + ':' + String(sec % 60).padStart(2,'0'); };
 const now = () => elapsed + (startedAt ? (Date.now() - startedAt) / 1000 : 0);
 
-function renderClock(){
-  const t = now(), s = screens[idx];
-  document.getElementById('clock').textContent = mmss(t);
-  document.getElementById('barFill').style.width = Math.min(100, t / 36) + '%';
-  const p = document.getElementById('pace');
-  if (!startedAt && !elapsed){ p.className = 'pace'; p.textContent = 'Tap start when the study begins · aim to finish ' + label(s).toLowerCase() + ' by ' + s.by + ':00'; return; }
-  const left = s.by * 60 - t;
-  if (left >= 0){ p.className = 'pace ok'; p.textContent = 'On pace · finish ' + label(s).toLowerCase() + ' by ' + s.by + ':00 (' + mmss(left) + ' left)'; }
-  else { p.className = 'pace bad'; p.textContent = 'Over by ' + mmss(-left) + ' · target was ' + s.by + ':00'; }
+/* When Leon must be off the stage, Eastern time (Leon, Dec 27, 2026). "from" is the Monday of the first study week a time applies to; newest first. Change or add a line here when the meeting time changes. */
+const OFF_STAGE = [{from: '2026-12-28', end: '11:40'}, {from: '', end: '14:40'}];
+const STUDY_MIN = 60;
+let begun = null; /* the moment Start was tapped, kept through pauses: the real clock doesn't pause */
+function etMs(day, hm){
+  const [y, m, d] = day.split('-').map(Number), [H, M] = hm.split(':').map(Number), u = Date.UTC(y, m - 1, d, H, M), f = {};
+  new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'}).formatToParts(u).forEach(x => { f[x.type] = +x.value; });
+  return u + (u - Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute));
 }
+const etTime = ms => new Date(ms).toLocaleTimeString('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'});
+function stageEnd(){
+  const k = (String(curKey).match(/\d{4}-\d\d-\d\d$/) || [])[0]; if (!k) return null;
+  const s = new Date(Date.parse(k + 'T12:00:00Z') + 6 * 864e5).toISOString().slice(0, 10);
+  return etMs(s, OFF_STAGE.find(x => k >= x.from).end);
+}
+/* the study's window: from Start (or an hour before the end) to off the stage. Started at any other time, it is practice and counts minutes. */
+function studySpan(){
+  const E = stageEnd(); if (!E) return null;
+  if (!begun) return {S: E - STUDY_MIN * 6e4, E};
+  return begun > E - 90 * 6e4 && begun < E - 5 * 6e4 ? {S: begun, E} : null;
+}
+const targetMs = (w, by) => Math.floor((w.S + by * (w.E - w.S) / 60) / 6e4) * 6e4;
+
+function renderClock(){
+  const t = now(), s = screens[idx], w = studySpan(), E = stageEnd(), name = label(s).toLowerCase(), p = document.getElementById('pace'), o = document.getElementById('offBy');
+  document.getElementById('clock').textContent = mmss(t);
+  document.getElementById('barFill').style.width = Math.max(0, Math.min(100, begun && w ? (Date.now() - w.S) / (w.E - w.S) * 100 : t / 36)) + '%';
+  const m = begun && w ? Math.floor((w.E - Date.now()) / 6e4) : null;
+  o.textContent = E && (!begun || w) ? 'Off stage by ' + etTime(E) + (m === null ? '' : m >= 1 ? ' · ' + m + ' min left' : m >= 0 ? ' · under a minute' : ' · time is up') : '';
+  o.className = 'offby' + (m !== null && m < 3 ? ' bad' : '');
+  const at = w ? etTime(targetMs(w, s.by)) : s.by + ':00';
+  if (!begun){ p.className = 'pace'; p.textContent = 'Tap start when the study begins · finish ' + name + ' by ' + at; return; }
+  const left = w ? (targetMs(w, s.by) - Date.now()) / 1000 : s.by * 60 - t;
+  if (left >= 0){ p.className = 'pace ok'; p.textContent = 'On pace · finish ' + name + ' by ' + at + ' (' + mmss(left) + ' left)'; }
+  else { p.className = 'pace bad'; p.textContent = 'Over by ' + mmss(-left) + ' · target was ' + at; }
+}
+setInterval(() => { if (begun) renderClock(); }, 1000);
 
 function ansFor(g, n){
   const out = {}; if (!n || !n.listen) return out;
@@ -1445,13 +1474,13 @@ function renderWeeks(){
 function show(v){ audStop(); view = v; document.getElementById('foot').style.display = v === 'lesson' ? '' : 'none'; document.getElementById('menuBtn').textContent = v === 'lesson' ? 'Weeks' : 'Lesson'; if (v === 'lesson') renderLesson(); else renderWeeks(); window.scrollTo(0, 0); }
 function go(i){ if (i < 0 || i >= screens.length) return; audStop(); idx = i; renderLesson(); window.scrollTo(0, 0); }
 function pause(){ if (startedAt){ elapsed = now(); startedAt = null; } clearInterval(tick); document.getElementById('startBtn').textContent = elapsed ? 'Resume' : 'Start'; }
-function start(){ startedAt = Date.now(); tick = setInterval(renderClock, 1000); document.getElementById('startBtn').textContent = 'Pause'; renderClock(); }
+function start(){ startedAt = Date.now(); if (!begun) begun = startedAt; tick = setInterval(renderClock, 1000); document.getElementById('startBtn').textContent = 'Pause'; renderClock(); }
 
 document.getElementById('startBtn').onclick = () => startedAt ? pause() : start();
 document.getElementById('resetBtn').onclick = e => {
   const b = e.currentTarget;
   if (!resetArmed){ resetArmed = true; b.textContent = 'Tap to confirm'; setTimeout(() => { resetArmed = false; b.textContent = 'Reset'; }, 3000); return; }
-  resetArmed = false; b.textContent = 'Reset'; pause(); elapsed = 0; checks = {}; store.set('wtc-checks', checks); touch('chk', checks); document.getElementById('startBtn').textContent = 'Start'; if (view === 'lesson') renderLesson();
+  resetArmed = false; b.textContent = 'Reset'; pause(); elapsed = 0; begun = null; checks = {}; store.set('wtc-checks', checks); touch('chk', checks); document.getElementById('startBtn').textContent = 'Start'; if (view === 'lesson') renderLesson();
 };
 const setFs = v => { fs = Math.min(1.5, Math.max(0.8, Math.round(v * 10) / 10)); document.documentElement.style.setProperty('--fs', fs); store.set('wtc-fs', fs); };
 document.getElementById('smaller').onclick = () => setFs(fs - 0.1);
@@ -1855,7 +1884,7 @@ startSync();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
   /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
      nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
-  var MY='14a402a3a6',touched=false,busy=false;
+  var MY='573885eaf3',touched=false,busy=false;
   ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
   function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
   function check(){
