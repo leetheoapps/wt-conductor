@@ -114,7 +114,7 @@ mark.rd{background:var(--bluebg);color:var(--blue);font-weight:600;padding:1px 4
 .citerow{display:flex;flex-wrap:wrap;gap:0 6px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
 .citerow:last-child{border-bottom:0}
 details.cite{flex:1 1 0;min-width:0}.cited{color:var(--blue)}
-.citerow .addf{flex:1 0 100%;margin:0 0 10px}.citerow.editing .sig,.citerow.editing .cited{display:none}
+.citerow .addf{flex:1 0 100%;margin:0 0 10px}.citerow.editing .sig,.citerow.editing .cited,.citerow.editing .vaud{display:none}
 details.cite summary{cursor:pointer;list-style:none;font-size:calc(18px*var(--fs))}
 details.cite summary::-webkit-details-marker{display:none}
 details.cite summary b{color:var(--blue)}
@@ -152,6 +152,12 @@ body{touch-action:pan-y pinch-zoom}
 @keyframes inR{from{transform:translateX(56px);opacity:.25}to{transform:none;opacity:1}}
 @keyframes inL{from{transform:translateX(-56px);opacity:.25}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:no-preference){#main.swR{animation:inR .2s ease-out}#main.swL{animation:inL .2s ease-out}}
+.scrh{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:-4px 0 6px}.scrh b{margin:0}
+.vaud{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;font:700 16px/1 "Source Sans 3",sans-serif;color:var(--blue);background:var(--panel);border:1px solid var(--line);border-radius:999px}
+.vaud svg{width:20px;height:20px;flex:none;fill:currentColor}
+.vaud.ic{width:46px;height:46px;padding:0;background:transparent;border-color:transparent}.vaud.ic span{display:none}
+.vaud.on{background:var(--blue);color:var(--bg);border-color:var(--blue)}.vaud.wait{opacity:.6}
+.audmsg{flex:1 0 100%;margin:4px 0 6px;font:600 15px/1.4 "Source Sans 3",sans-serif;color:var(--ink)}.audmsg button{margin-left:8px}
 .anstag{display:inline-block;font-style:normal;font-weight:600;font-size:14px;color:var(--blue);margin-left:4px}
 .anslab{margin:10px 0 2px;font:700 calc(16px*var(--fs)) "Source Sans 3",sans-serif;color:var(--soft)}
 .refh{margin:0 0 10px;font:700 calc(18px*var(--fs)) "Source Sans 3",sans-serif;color:var(--vio)}
@@ -749,6 +755,76 @@ function wireCite(from){
     if (ob) ob.onclick = () => { if (!ob.dataset.armed){ ob.dataset.armed = 1; ob.textContent = 'Tap again to replace your wording'; return; } save(i, null); };
   });
 }
+/* Listen (Leon, Dec 27, 2026): plays the official jw.org recording of the New World Translation, only the verses named, using jw.org's own verse start times. Needs internet. */
+const BOOKS = 'Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|1 Samuel|2 Samuel|1 Kings|2 Kings|1 Chronicles|2 Chronicles|Ezra|Nehemiah|Esther|Job|Psalm|Proverbs|Ecclesiastes|Song of Solomon|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|John|Acts|Romans|1 Corinthians|2 Corinthians|Galatians|Ephesians|Philippians|Colossians|1 Thessalonians|2 Thessalonians|1 Timothy|2 Timothy|Titus|Philemon|Hebrews|James|1 Peter|2 Peter|1 John|2 John|3 John|Jude|Revelation'.split('|');
+function audRef(r){
+  const m = String(r).replace(/\u00a0/g, ' ').replace(/[–—]/g, '-').match(/^((?:[1-3] )?[A-Za-z][A-Za-z ]*?) (?:(\d+):)?([\d, a-c-]+)$/); if (!m) return null;
+  const b = BOOKS.indexOf(m[1].replace(/^Psalms$/, 'Psalm')) + 1; if (!b || (!m[2] && ![31, 57, 63, 64, 65].includes(b))) return null;
+  const v = m[3].split(',').map(x => x.match(/\d+/g)).filter(Boolean).map(x => [+x[0], +(x[1] || x[0])]); if (!v.length || v.some(x => x[1] < x[0])) return null;
+  const seg = []; v.forEach(x => { const l = seg[seg.length - 1]; if (l && x[0] === l[1] + 1) l[1] = x[1]; else seg.push(x.slice()); });
+  return {b, c: +(m[2] || 1), seg};
+}
+const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>', PAU = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>', PLY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
+function audBtn(ref, full){ return audRef(ref) ? `<button type="button" class="vaud${full ? '' : ' ic'}" data-aud="${esc(ref)}" aria-label="Listen to ${esc(ref)}">${SPK}<span>Listen</span></button>` : ''; }
+const aud = {el: null, ref: '', st: '', seg: [], n: 0, run: 0, info: store.get('wtc-aud', {}), wait: {}};
+function audPaint(){
+  document.querySelectorAll('#main [data-aud]').forEach(b => {
+    const me = b.dataset.aud === aud.ref ? aud.st : '';
+    b.classList.toggle('on', me === 'play' || me === 'pause'); b.classList.toggle('wait', me === 'wait');
+    b.innerHTML = (me === 'play' ? PAU : me === 'pause' ? PLY : SPK) + '<span>' + ({play: 'Pause', pause: 'Resume', wait: 'Loading…'}[me] || 'Listen') + '</span>';
+    b.setAttribute('aria-label', ({play: 'Pause ', pause: 'Resume '}[me] || 'Listen to ') + b.dataset.aud);
+  });
+}
+function audStop(){ aud.run++; aud.st = ''; aud.ref = ''; if (aud.el) aud.el.pause(); audPaint(); }
+function audInfo(p, fresh){
+  const k = p.b + '/' + p.c; if (!fresh && aud.info[k]) return Promise.resolve(aud.info[k]); if (aud.wait[k]) return aud.wait[k];
+  const sec = t => String(t).split(':').reduce((a, x) => a * 60 + +x, 0);
+  return aud.wait[k] = fetch('https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS?output=json&pub=nwt&langwritten=E&fileformat=MP3&alllangs=0&booknum=' + p.b + '&track=' + p.c, {credentials: 'omit'})
+    .then(x => { if (!x.ok) throw new Error('http'); return x.json(); })
+    .then(j => { const f = j.files.E.MP3[0], v = {}; f.markers.markers.forEach(m => { const s = sec(m.startTime); v[m.verseNumber] = [Math.round(s * 1000) / 1000, Math.round((s + sec(m.duration)) * 1000) / 1000]; }); aud.info[k] = {u: f.file.url, v}; store.set('wtc-aud', aud.info); return aud.info[k]; })
+    .finally(() => { delete aud.wait[k]; });
+}
+function audFail(ref, p){
+  audStop(); const b = [...document.querySelectorAll('#main [data-aud]')].find(x => x.dataset.aud === ref); if (!b) return;
+  const n = document.createElement('p'), z = x => String(x).padStart(3, '0'), s = p.seg; n.className = 'audmsg';
+  n.innerHTML = (navigator.onLine ? 'The audio couldn’t be played here.' : 'You’re offline. The audio needs internet.') + '<button type="button" class="mini">Open in jw.org</button>';
+  n.querySelector('button').onclick = () => hlOpen('https://www.jw.org/finder?wtlocale=E&pub=nwtsty&srcid=share&bible=' + p.b + z(p.c) + z(s[0][0]) + (s[s.length - 1][1] > s[0][0] ? '-' + p.b + z(p.c) + z(s[s.length - 1][1]) : ''));
+  b.parentElement.querySelectorAll('.audmsg').forEach(x => x.remove()); b.parentElement.appendChild(n);
+}
+function audPlay(ref){
+  const p = audRef(ref); if (!p) return;
+  if (aud.ref === ref && aud.st === 'play'){ aud.el.pause(); aud.st = 'pause'; audPaint(); return; }
+  if (aud.ref === ref && aud.st === 'pause'){ aud.st = 'play'; audPaint(); aud.el.play().catch(() => audFail(ref, p)); return; }
+  if (aud.ref === ref && aud.st === 'wait'){ audStop(); return; }
+  document.querySelectorAll('#main .audmsg').forEach(x => x.remove());
+  if (!aud.el){ aud.el = new Audio(); aud.el.preload = 'auto'; aud.el.addEventListener('pause', () => { if (aud.st === 'play' && !aud.el.ended && !aud.hop){ aud.st = 'pause'; audPaint(); } }); aud.el.addEventListener('play', () => { if (aud.st === 'pause'){ aud.st = 'play'; audPaint(); } }); }
+  const el = aud.el, run = ++aud.run, k = p.b + '/' + p.c; el.pause(); aud.ref = ref; aud.st = 'wait'; audPaint();
+  const late = setTimeout(() => { if (run === aud.run && aud.st === 'wait') audFail(ref, p); }, 15000);
+  const begin = (inf, again) => {
+    if (run !== aud.run) return;
+    const seg = p.seg.map(([a, z]) => inf.v[a] && inf.v[z] ? [inf.v[a][0], inf.v[z][1]] : null).filter(Boolean); if (!seg.length){ clearTimeout(late); audFail(ref, p); return; }
+    let n = 0; const seek = () => { try { el.currentTime = seg[n][0]; } catch (e) {} };
+    el.muted = true; el.onerror = () => { if (run !== aud.run) return; if (!again && navigator.onLine){ audInfo(p, true).then(i => begin(i, true)).catch(() => audFail(ref, p)); } else { clearTimeout(late); audFail(ref, p); } };
+    el.onloadedmetadata = seek; el.onended = () => { if (run === aud.run) audStop(); };
+    el.src = inf.u; el.play().catch(e => { if (run === aud.run && e.name === 'NotAllowedError'){ clearTimeout(late); aud.st = 'pause'; el.muted = false; audPaint(); } });
+    const tick = () => {
+      if (run !== aud.run) return;
+      const t = el.currentTime;
+      if (aud.st === 'wait' && !el.paused && !el.seeking && t >= seg[0][0] - 0.05 && el.readyState >= 3){ clearTimeout(late); el.muted = false; aud.st = 'play'; audPaint(); }
+      else if (aud.st === 'wait' && el.readyState >= 1 && !el.seeking && t < seg[0][0] - 0.5) seek();
+      if (aud.st === 'play' && t >= seg[n][1] - 0.04){ if (++n < seg.length) seek(); else { audStop(); return; } }
+      setTimeout(tick, 60);
+    }; tick();
+  };
+  if (aud.info[k]) begin(aud.info[k]);
+  else { el.muted = true; el.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; el.onerror = el.onended = el.onloadedmetadata = null; el.play().catch(() => {}); audInfo(p).then(begin).catch(() => { clearTimeout(late); if (run === aud.run) audFail(ref, p); }); }
+}
+function wireAud(){
+  const bs = document.querySelectorAll('#main [data-aud]'); bs.forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); audPlay(b.dataset.aud); });
+  audPaint();
+  /* look up this page's chapters ahead of time, so a tap starts right away */
+  if (navigator.onLine && !aud.off){ const seen = {}; bs.forEach(b => { const p = audRef(b.dataset.aud), k = p.b + '/' + p.c; if (!seen[k] && !aud.info[k]){ seen[k] = 1; audInfo(p).catch(() => { aud.off = true; }); } }); }
+}
 function wireAns(g){
   const m = document.getElementById('main'), all = Object.values(ansFor(g, notes && notes.g[g.from])).flat(), from = g.from;
   const save = (i, now, val) => {
@@ -1199,7 +1275,7 @@ function renderLesson(){
       const hit = g.paras.find(pp => { const t = pp.t.replace(/\u00a0/g, ' '); const rm = t.match(/[Rr]ead ([^)]*)/g) || []; return rm.some(r => r.toLowerCase().includes(bk) && r.includes(cv)); });
       const pn = hit ? hit.n : g.paras[g.paras.length - 1].n; (scrAt[pn] = scrAt[pn] || []).push(i);
     });
-    const scrHtml = list => `<div class="scrwrap"><p class="nl">Read</p>` + list.map(i => { const x = n.scr[i]; return `<div class="scr"><b>${esc(x.r)}</b><p data-hl="scr:${g.from}:${i}">${esc(x.t)}</p></div>`; }).join('') + `</div>`;
+    const scrHtml = list => `<div class="scrwrap"><p class="nl">Read</p>` + list.map(i => { const x = n.scr[i]; return `<div class="scr"><div class="scrh"><b>${esc(x.r)}</b>${audBtn(x.r, 1)}</div><p data-hl="scr:${g.from}:${i}">${esc(x.t)}</p></div>`; }).join('') + `</div>`;
     h += g.paras.map(p => `<p class="para" data-hl="p:${p.n}"><sup>${p.n}</sup>${fnMarks(pronMark(esc(p.t).replace(READ_RE, '<mark class="rd">$&</mark>'), pk))}</p>` ).join('');
     /* paragraphs considered together stay together: the answers follow the last one, then the Read scriptures (Leon, Dec 26, 2026) */
     const ansAll = Object.values(ans).flat().sort((a, b) => a.i - b.i), scrAll = Object.values(scrAt).flat().sort((a, b) => a - b);
@@ -1209,7 +1285,7 @@ function renderLesson(){
     for (let pn = g.from; pn <= g.to; pn++) if (curPics[pn]) h += `<figure class="lpic" data-zoom="${esc(curPics[pn])}"><img src="${esc(picSrc(curPics[pn]))}" alt="Picture for paragraph ${pn}"><figcaption>Tap to enlarge</figcaption></figure>`;
     if (n && n.picd) h += n.picd.map((t, i) => `<div class="picd"><p class="picdh">Picture description${n.picd.length > 1 ? ' ' + (i + 1) : ''} <span>as read in the audio</span></p><p data-hl="picd:${g.from}:${i}">${esc(t).replace(/ (\d+)\. /g, '<br><b>$1.</b> ')}</p></div>`).join('');
     if (n && n.cite){
-      h += `<div class="cites"><p class="nl" style="margin-top:0;color:var(--blue)">Cited in this paragraph</p>` + n.cite.map((c, ci) => { const mine = citeMine(g.from, ci); return `<div class="citerow"><details class="cite"><summary><b>${esc(c.r)}</b>${c.long ? ' <span class="lg">long account · summary</span>' : ''}<span class="sig">${esc(mine || c.s)}${mine ? ' <em class="edtag anstag">Your wording</em>' : ''}</span></summary><p class="vt" data-hl="cite:${g.from}:${ci}">${c.v.map(v => (c.v.length > 1 ? `<sup>${v[0]}</sup>` : '') + esc(v[1])).join(' ')}</p></details><button type="button" class="ansed cited" data-editcite="${ci}" aria-label="Edit what is said about ${esc(c.r)}">✎</button></div>`; }).join('') + `</div>`;
+      h += `<div class="cites"><p class="nl" style="margin-top:0;color:var(--blue)">Cited in this paragraph</p>` + n.cite.map((c, ci) => { const mine = citeMine(g.from, ci); return `<div class="citerow"><details class="cite"><summary><b>${esc(c.r)}</b>${c.long ? ' <span class="lg">long account · summary</span>' : ''}<span class="sig">${esc(mine || c.s)}${mine ? ' <em class="edtag anstag">Your wording</em>' : ''}</span></summary><p class="vt" data-hl="cite:${g.from}:${ci}">${c.v.map(v => (c.v.length > 1 ? `<sup>${v[0]}</sup>` : '') + esc(v[1])).join(' ')}</p></details>${audBtn(c.r, 0)}<button type="button" class="ansed cited" data-editcite="${ci}" aria-label="Edit what is said about ${esc(c.r)}">✎</button></div>`; }).join('') + `</div>`;
     } else if (!n) {
       const refs = [];
       for (const p of g.paras) for (const m of p.t.matchAll(/\(([^()]*?\d+:\d+[^()]*?)\)/g)) refs.push(m[1].replace(/^(Read|See also|read)\s+/,'').replace(/\.$/,''));
@@ -1274,7 +1350,7 @@ function renderLesson(){
   const rb = document.getElementById('readBox'); if (rb) rb.oninput = () => saveLocal('reader', rb.value, 'readSaved');
   const pb = document.getElementById('prayBox'); if (pb) pb.oninput = () => saveLocal('pray', pb.value, 'praySaved');
   if (s.type === 'intro') wireMemo();
-  if (s.type === 'g'){ wirePn(s.g.from); wireMine(s.g.from); wireBk(s.g.from); wirePt(s.g.from); wireAns(s.g); wireCite(s.g.from); wireRefNotes(s.g.from); }
+  if (s.type === 'g'){ wirePn(s.g.from); wireMine(s.g.from); wireBk(s.g.from); wirePt(s.g.from); wireAns(s.g); wireCite(s.g.from); wireAud(); wireRefNotes(s.g.from); }
   wirePron();
   if (s.type === 'intro') wireIntroEdit();
   if (nx) wireTrEdit(trKey, trOrig);
@@ -1326,8 +1402,8 @@ function renderWeeks(){
   };
 }
 
-function show(v){ view = v; document.getElementById('foot').style.display = v === 'lesson' ? '' : 'none'; document.getElementById('menuBtn').textContent = v === 'lesson' ? 'Weeks' : 'Lesson'; if (v === 'lesson') renderLesson(); else renderWeeks(); window.scrollTo(0, 0); }
-function go(i){ if (i < 0 || i >= screens.length) return; idx = i; renderLesson(); window.scrollTo(0, 0); }
+function show(v){ audStop(); view = v; document.getElementById('foot').style.display = v === 'lesson' ? '' : 'none'; document.getElementById('menuBtn').textContent = v === 'lesson' ? 'Weeks' : 'Lesson'; if (v === 'lesson') renderLesson(); else renderWeeks(); window.scrollTo(0, 0); }
+function go(i){ if (i < 0 || i >= screens.length) return; audStop(); idx = i; renderLesson(); window.scrollTo(0, 0); }
 function pause(){ if (startedAt){ elapsed = now(); startedAt = null; } clearInterval(tick); document.getElementById('startBtn').textContent = elapsed ? 'Resume' : 'Start'; }
 function start(){ startedAt = Date.now(); tick = setInterval(renderClock, 1000); document.getElementById('startBtn').textContent = 'Pause'; renderClock(); }
 
@@ -1739,7 +1815,7 @@ startSync();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
   /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
      nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
-  var MY='47b56c4e8a',touched=false,busy=false;
+  var MY='15ba815222',touched=false,busy=false;
   ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
   function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
   function check(){

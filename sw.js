@@ -1,6 +1,6 @@
 // Watchtower Conductor offline helper. Online: always gets the newest page and weeks.
 // Offline (or very slow wifi): opens the copy saved on this iPad.
-const CACHE = 'wtc-47b56c4e8a';
+const CACHE = 'wtc-15ba815222';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png', './weeks/index.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -23,6 +23,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (/(^|\.)jw-cdn\.org$/.test(url.hostname)) return; // Bible audio streams straight from jw.org (iPads need this)
   if (url.searchParams.has('upd')) return; // the page's newer-version check goes straight to the internet
   if (req.mode === 'navigate') { e.respondWith(networkFirst(req, './index.html')); return; }
   if (url.origin === location.origin && url.pathname.endsWith('.json')) { e.respondWith(networkFirst(req, url.pathname)); return; }
