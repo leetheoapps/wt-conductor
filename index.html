@@ -241,7 +241,6 @@ mark.uh.sel{outline:2px solid currentColor;outline-offset:1px}
 :root[data-theme="dark"] .memo{background:rgba(240,200,60,.12);border-color:rgba(240,200,60,.35)}
 :root[data-theme="dark"] .memo label{color:#e8c860}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .memo{background:rgba(240,200,60,.12);border-color:rgba(240,200,60,.35)}:root:not([data-theme="light"]) .memo label{color:#e8c860}}
-.bk.bkgone{background:transparent;border:1px dashed var(--line);border-radius:14px;padding:12px 16px;margin:8px 0}
 mark.uh.c6,:root mark.uh.c6{background:transparent!important;-webkit-text-decoration:underline #2f6fd6;text-decoration:underline #2f6fd6;text-decoration-thickness:2.5px;text-underline-offset:3px;text-decoration-skip-ink:none}
 :root[data-theme="dark"] mark.uh.c6{text-decoration-color:#6ea8ff}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) mark.uh.c6{text-decoration-color:#6ea8ff}}
@@ -926,10 +925,8 @@ function saveBk(from, i, val){
   const w = hlAll[wkKey()] || {}; Object.keys(w).filter(k => k === 'bkqme:' + from + ':' + i || k === 'bkame:' + from + ':' + i).forEach(k => hlSet(k, []));
   saveLocal('bk' + from, list.some(Boolean) ? list : null, null);
 }
-/* removing a suggested aux question: saved per week by its wording, so it stays removed on every device and can be put back */
-const bkShowGone = {};
+/* removing a suggested aux question: saved per week by its wording, so it stays removed on every device */
 /* suggested points: Leon's own wording ('pt'+group, by position) and removed ones ('pthide'+group, by Claude's wording), saved per week */
-const ptShowGone = {};
 function ptHidden(from){ const v = (locAll[wkKey()] || {})['pthide' + from]; return Array.isArray(v) ? v : []; }
 function ptMine(from, i){ const v = ((locAll[wkKey()] || {})['pt' + from] || [])[i]; return typeof v === 'string' && v.trim() ? v : null; }
 function savePt(from, i, val){
@@ -944,11 +941,6 @@ function wirePt(from){
     const o = orig[+b.dataset.hidept]; if (!o) return;
     saveLocal('pthide' + from, ptHidden(from).filter(t => t !== o).concat([o]), null); editDone();
   });
-  m.querySelectorAll('[data-unhidept]').forEach(b => b.onclick = () => {
-    const o = orig[+b.dataset.unhidept]; if (!o) return;
-    const list = ptHidden(from).filter(t => t !== o); saveLocal('pthide' + from, list.length ? list : null, null); editDone();
-  });
-  m.querySelectorAll('[data-gonept]').forEach(b => b.onclick = () => { const k = wkKey() + '|' + from; ptShowGone[k] = !ptShowGone[k]; editDone(); });
   m.querySelectorAll('[data-origpt]').forEach(b => b.onclick = () => {
     if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to replace your wording'; return; }
     savePt(from, +b.dataset.origpt, null); editDone();
@@ -977,11 +969,6 @@ function wireBk(from){
     const o = orig[+b.dataset.hidebk]; if (!o) return;
     const list = bkHidden(from).filter(q => q !== o.q).concat([o.q]); saveLocal('bkhide' + from, list, null); editDone();
   });
-  m.querySelectorAll('[data-unhidebk]').forEach(b => b.onclick = () => {
-    const o = orig[+b.dataset.unhidebk]; if (!o) return;
-    const list = bkHidden(from).filter(q => q !== o.q); saveLocal('bkhide' + from, list.length ? list : null, null); editDone();
-  });
-  m.querySelectorAll('[data-gonebk]').forEach(b => b.onclick = () => { const k = wkKey() + '|' + from; bkShowGone[k] = !bkShowGone[k]; editDone(); });
   m.querySelectorAll('[data-origbk]').forEach(b => b.onclick = () => {
     if (!b.dataset.armed){ b.dataset.armed = 1; b.textContent = 'Tap again to replace your wording'; return; }
     saveBk(from, +b.dataset.origbk, null); editDone();
@@ -1193,26 +1180,18 @@ function renderLesson(){
       if (n.em) h += `<p class="nl">Emphasis</p><div class="pen" data-hl="em:${g.from}">${esc(n.em)}</div>`;
       if (n.pic) h += `<p class="nl">Picture</p><div class="pen" data-hl="pic:${g.from}">${esc(n.pic)}</div>`;
       if (n.bk){
-        const hid = bkHidden(g.from), vis = [], gone = [];
-        n.bk.forEach((b, i) => (hid.includes(b.q) ? gone : vis).push(i));
-        if (vis.length || gone.length) h += `<p class="nl" id="auxSug">Suggested aux questions</p>`;
+        const hid = bkHidden(g.from), vis = [];
+        /* a removed one leaves nothing behind, heading included (Leon, Dec 26, 2026) */
+        n.bk.forEach((b, i) => { if (!hid.includes(b.q)) vis.push(i); });
+        if (vis.length) h += `<p class="nl" id="auxSug">Suggested aux questions</p>`;
         h += vis.map(i => { const b = n.bk[i], e = bkMine(g.from, i), x = e || b, me = e ? 'me' : ''; return `<details class="bk"><summary><span data-hl="bkq${me}:${g.from}:${i}">${esc(x.q)}</span>${e ? ' <em class="edtag">Your wording</em>' : ''}</summary>${x.a ? `<p data-hl="bka${me}:${g.from}:${i}">${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap"><button data-editbk="${i}">✎ Edit</button>${e ? `<button data-origbk="${i}">Use Claude’s wording</button>` : ''}<button data-hidebk="${i}">Remove</button></p></details>`; }).join('');
-        if (gone.length){
-          const open = bkShowGone[wkKey() + '|' + g.from];
-          h += `<p style="margin:6px 0 0"><button type="button" class="mini" data-gonebk="1">${open ? 'Hide removed questions' : `Show removed questions (${gone.length})`}</button></p>`;
-          if (open) h += gone.map(i => `<div class="bk bkgone"><p style="margin:0;color:var(--soft)">${esc((bkMine(g.from, i) || n.bk[i]).q)}</p><p style="margin:8px 0 0"><button data-unhidebk="${i}">Put it back</button></p></div>`).join('');
-        }
       }
       if (n.pt){
-        const hid = ptHidden(g.from), vis = [], gone = [];
-        n.pt.forEach((t, i) => (hid.includes(t) ? gone : vis).push(i));
-        if (vis.length || gone.length) h += `<p class="nl">Suggested point${n.pt.length > 1 ? 's' : ''}</p>`;
+        const hid = ptHidden(g.from), vis = [];
+        /* a removed one leaves nothing behind, heading included (Leon, Dec 26, 2026) */
+        n.pt.forEach((t, i) => { if (!hid.includes(t)) vis.push(i); });
+        if (vis.length) h += `<p class="nl">Suggested point${vis.length > 1 ? 's' : ''}</p>`;
         h += vis.map(i => { const e = ptMine(g.from, i); return `<div class="pen ptbox" id="pt-${i}"><div data-hl="${e ? 'ptme' : 'pt'}:${g.from}:${i}">${esc(e || n.pt[i])}</div>${e ? ' <em class="edtag">Your wording</em>' : ''}<p style="margin:10px 0 0;display:flex;gap:10px;flex-wrap:wrap"><button data-editpt="${i}">✎ Edit</button>${e ? `<button data-origpt="${i}">Use Claude’s wording</button>` : ''}<button data-hidept="${i}">Remove</button></p></div>`; }).join('');
-        if (gone.length){
-          const open = ptShowGone[wkKey() + '|' + g.from];
-          h += `<p style="margin:6px 0 0"><button type="button" class="mini" data-gonept="1">${open ? 'Hide removed points' : `Show removed points (${gone.length})`}</button></p>`;
-          if (open) h += gone.map(i => `<div class="bk bkgone"><p style="margin:0;color:var(--soft)">${esc(ptMine(g.from, i) || n.pt[i])}</p><p style="margin:8px 0 0"><button data-unhidept="${i}">Put it back</button></p></div>`).join('');
-        }
       }
     }
     const mine = myQs(g.from);
@@ -1691,7 +1670,7 @@ startSync();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
   /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
      nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
-  var MY='c9c709ecf6',touched=false,busy=false;
+  var MY='f87c2ccdbe',touched=false,busy=false;
   ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
   function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
   function check(){
