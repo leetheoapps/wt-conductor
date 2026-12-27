@@ -16,6 +16,7 @@
 #netpill i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:0;background:#3a9a5b}
 #netpill.off i{background:#c8862a}
 #netpill.fade{opacity:0}
+#updbtn{position:fixed;right:10px;bottom:84px;z-index:100;min-height:48px;padding:0 18px;border:0;border-radius:24px;background:var(--blue);color:var(--bg);font:700 16px/1 "Source Sans 3",system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 </style>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -125,6 +126,8 @@ details.cite[open] summary b::after{content:"  ▾"}
 .refbox{background:var(--viobg);border:2px solid var(--vio);border-radius:14px;padding:14px 16px 6px;margin:18px 0 6px}
 .fnm{color:var(--vio);text-decoration:none;font:800 1.35em/0 "Source Sans 3",sans-serif;background:var(--viobg);border-radius:6px;padding:0 5px;margin:0 1px 0 2px;vertical-align:-.12em;cursor:pointer}.fnm::before{content:"*"}
 .fnk{font-size:0}
+.qrow{display:flex;gap:16px;align-items:flex-start;justify-content:space-between}.qrow h1.q{flex:1 1 auto;min-width:0}
+.auxgo{flex:0 0 auto;min-height:48px;padding:0 20px;font:700 18px/1 "Source Sans 3",sans-serif;letter-spacing:.04em;color:var(--bg);background:var(--pencil);border:0;border-radius:999px;white-space:nowrap}
 .anslab{margin:10px 0 2px;font:700 calc(16px*var(--fs)) "Source Sans 3",sans-serif;color:var(--soft)}
 .refh{margin:0 0 10px;font:700 calc(18px*var(--fs)) "Source Sans 3",sans-serif;color:var(--vio)}
 .bd.refb{background:var(--vio);color:var(--bg);text-decoration:none}
@@ -1080,7 +1083,9 @@ function renderLesson(){
     const refs = refItems(g, n), fnN = fnPara(g).length;
     if (g.reads.length || g.pic || refs.length) h += `<div class="badges">${badges(g)}${fnN ? `<a href="#refbox" class="bd refb" data-fn="${fnPara(g)[0]}">* Footnote${fnN > 1 ? 's · ' + fnN : ''}</a>` : ''}${refs.length ? `<a href="#refbox" class="bd refb" id="refJump">Reference · ${refs.length}</a>` : ''}</div>`;
     const pk = String(g.from);
-    h += `<h1 class="q" data-hl="q:${g.from}">${pronMark(esc(g.q), pk)}</h1>`;
+    /* AUX: jumps to the aux questions at the bottom (Leon, Dec 26, 2026). Shown when there is at least one. */
+    const auxSug = !!(n && n.bk && n.bk.some(b => !bkHidden(g.from).includes(b.q))), auxAny = auxSug || myQs(g.from).length > 0;
+    h += `<div class="qrow"><h1 class="q" data-hl="q:${g.from}">${pronMark(esc(g.q), pk)}</h1>${auxAny ? `<button type="button" class="auxgo" id="auxGo" data-to="${auxSug ? 'auxSug' : 'auxMine'}" aria-label="Go to the aux questions">AUX ↓</button>` : ''}</div>`;
     h += pronBox(pk);
     const ans = ansFor(g, n);
     /* each Read scripture goes right after the answer for the paragraph that says to read it (or after the last paragraph) */
@@ -1115,7 +1120,7 @@ function renderLesson(){
       if (n.bk){
         const hid = bkHidden(g.from), vis = [], gone = [];
         n.bk.forEach((b, i) => (hid.includes(b.q) ? gone : vis).push(i));
-        if (vis.length || gone.length) h += `<p class="nl">Suggested aux questions</p>`;
+        if (vis.length || gone.length) h += `<p class="nl" id="auxSug">Suggested aux questions</p>`;
         h += vis.map(i => { const b = n.bk[i], e = bkMine(g.from, i), x = e || b, me = e ? 'me' : ''; return `<details class="bk"><summary><span data-hl="bkq${me}:${g.from}:${i}">${esc(x.q)}</span>${e ? ' <em class="edtag">Your wording</em>' : ''}</summary>${x.a ? `<p data-hl="bka${me}:${g.from}:${i}">${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap"><button data-editbk="${i}">✎ Edit</button>${e ? `<button data-origbk="${i}">Use Claude’s wording</button>` : ''}<button data-hidebk="${i}">Remove</button></p></details>`; }).join('');
         if (gone.length){
           const open = bkShowGone[wkKey() + '|' + g.from];
@@ -1136,7 +1141,7 @@ function renderLesson(){
       }
     }
     const mine = myQs(g.from);
-    h += `<p class="nl">My aux questions</p>` + mine.map((x, i) => `<details class="bk mine"><summary><span data-hl="${myqKey(g.from, 'q', x.q)}">${esc(x.q)}</span></summary>${x.a ? `<p data-hl="${myqKey(g.from, 'a', x.a)}">${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px"><button data-editq="${i}">Edit</button><button data-delq="${i}">Remove</button></p></details>`).join('');
+    h += `<p class="nl" id="auxMine">My aux questions</p>` + mine.map((x, i) => `<details class="bk mine"><summary><span data-hl="${myqKey(g.from, 'q', x.q)}">${esc(x.q)}</span></summary>${x.a ? `<p data-hl="${myqKey(g.from, 'a', x.a)}">${esc(x.a)}</p>` : ''}<p style="margin-top:10px;display:flex;gap:10px"><button data-editq="${i}">Edit</button><button data-delq="${i}">Remove</button></p></details>`).join('');
     h += `<div id="addBox"><button id="addQ">+ Add my aux question</button></div>`;
     h += `</div>`;
   }
@@ -1180,6 +1185,8 @@ function renderLesson(){
   if (s.type === 'close') wireCloseEdit();
   m.querySelectorAll('[data-zoom]').forEach(f => f.onclick = () => { const o = document.createElement('div'); o.id = 'lbox'; o.innerHTML = `<img src="${esc(picSrc(f.dataset.zoom))}" alt="">`; o.onclick = () => o.remove(); document.body.appendChild(o); });
   m.querySelectorAll('[data-fn]').forEach(a => a.onclick = e => { e.preventDefault(); const d = m.querySelector(`[data-fnref="${a.dataset.fn}"]`); if (d){ d.open = true; d.scrollIntoView({behavior:'smooth', block:'center'}); } });
+  const ag = document.getElementById('auxGo');
+  if (ag) ag.onclick = () => { const t = document.getElementById(ag.dataset.to), hd = document.querySelector('header'); if (t) window.scrollTo({top: window.scrollY + t.getBoundingClientRect().top - (hd ? hd.offsetHeight : 0) - 14, behavior: 'smooth'}); };
   const rj = document.getElementById('refJump');
   if (rj) rj.onclick = e => { e.preventDefault(); const b = document.getElementById('refbox'); b.scrollIntoView({behavior:'smooth', block:'center'}); const d = b.querySelector('details'); if (d) d.open = true; };
   renderClock();
@@ -1603,6 +1610,28 @@ startSync();
   function show(){var on=navigator.onLine;pill.classList.toggle('off',!on);txt.textContent=on?'Online · up to date':'Offline mode · everything is saved on this iPad';pill.classList.remove('fade');clearTimeout(t);if(on)t=setTimeout(function(){pill.classList.add('fade')},4000);}
   addEventListener('online',show);addEventListener('offline',show);show();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
+  /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
+     nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
+  var MY='f5bfaee1a4',touched=false,busy=false;
+  ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
+  function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
+  function check(){
+    if(busy||!navigator.onLine)return;busy=true;
+    fetch('sw.js?upd='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(s){
+      var m=s.match(/'wtc-([0-9a-f]{10})'/),v=m&&m[1];if(!v||v===MY)return;
+      return fetch('index.html?upd='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(h){
+        if(h.indexOf("MY='"+v+"'")<0)return;
+        return caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k.indexOf('wtc-')===0}).map(function(k){return caches.open(k).then(function(c){return Promise.all(['./','./index.html'].map(function(u){return c.put(u,new Response(h,{headers:{'Content-Type':'text/html; charset=utf-8'}}))}))})}))}).then(function(){
+          var tried='';try{tried=sessionStorage.getItem('wtc-upd')||''}catch(e){}
+          if(!touched&&tried!==v){load(v);return}
+          if(document.getElementById('updbtn'))return;
+          var b=document.createElement('button');b.id='updbtn';b.type='button';b.textContent='New version ready · tap to load';b.onclick=function(){load(v)};document.body.appendChild(b);
+        });
+      });
+    }).catch(function(){}).then(function(){busy=false});
+  }
+  addEventListener('load',function(){setTimeout(check,300)});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
 })();
 </script>
 </body></html>

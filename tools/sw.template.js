@@ -23,6 +23,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.searchParams.has('upd')) return; // the page's newer-version check goes straight to the internet
   if (req.mode === 'navigate') { e.respondWith(networkFirst(req, './index.html')); return; }
   if (url.origin === location.origin && url.pathname.endsWith('.json')) { e.respondWith(networkFirst(req, url.pathname)); return; }
   // fonts, icons, pictures: use the saved copy, fetch and save it the first time
