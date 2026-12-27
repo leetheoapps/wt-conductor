@@ -137,6 +137,10 @@ details.cite[open] summary b::after{content:"  ▾"}
 .ansrow{display:flex;gap:6px;align-items:flex-start}.ansrow .chk{flex:1 1 auto;min-width:0}
 .ansed{flex:none;width:46px;height:46px;padding:0;font-size:20px;line-height:1;color:var(--pencil);background:transparent;border:1px solid transparent;border-radius:10px}
 .ansed:active{background:var(--panel);border-color:var(--line)}
+/* only the box checks an answer off; the words are just for reading and highlighting (Leon, Dec 26, 2026) */
+.ansrow .chk{cursor:auto}.ansrow .chk:hover{background:none}
+.tick{flex:none;display:block;padding:10px 3px 12px 14px;margin:-10px -3px -12px -14px;cursor:pointer}.tick input{display:block;cursor:pointer}
+.chk:has(input:checked) .anstx{color:var(--soft);text-decoration:line-through}
 .anstag{display:inline-block;font-style:normal;font-weight:600;font-size:14px;color:var(--blue);margin-left:4px}
 .anslab{margin:10px 0 2px;font:700 calc(16px*var(--fs)) "Source Sans 3",sans-serif;color:var(--soft)}
 .refh{margin:0 0 10px;font:700 calc(18px*var(--fs)) "Source Sans 3",sans-serif;color:var(--vio)}
@@ -678,7 +682,7 @@ function ansFor(g, n){
   return out;
 }
 function ansBox(key, items){
-  return `<details class="ans" open><summary>Answer</summary>${items.map(({t, i, lab}, x) => { const id = key + '-' + i, mine = ansMine(key.slice(1), i); return (lab && (!x || items[x - 1].lab !== lab) ? `<p class="anslab">${esc(lab)}</p>` : '') + `<div class="ansrow"><label class="chk"><input type="checkbox" data-c="${id}" ${checks[id] ? 'checked' : ''}><span><span data-hl="ls:${id}">${esc(mine || t)}</span>${mine ? ' <em class="edtag anstag">Your wording</em>' : ''}</span></label><button type="button" class="ansed" data-editans="${i}" aria-label="Edit this answer">✎</button></div>`; }).join('')}</details>`;
+  return `<details class="ans" open><summary>Answer</summary>${items.map(({t, i, lab}, x) => { const id = key + '-' + i, mine = ansMine(key.slice(1), i); return (lab && (!x || items[x - 1].lab !== lab) ? `<p class="anslab">${esc(lab)}</p>` : '') + `<div class="ansrow"><div class="chk"><label class="tick"><input type="checkbox" data-c="${id}" aria-label="Check off this answer" ${checks[id] ? 'checked' : ''}></label><span class="anstx"><span data-hl="ls:${id}">${esc(mine || t)}</span>${mine ? ' <em class="edtag anstag">Your wording</em>' : ''}</span></div><button type="button" class="ansed" data-editans="${i}" aria-label="Edit this answer">✎</button></div>`; }).join('')}</details>`;
 }
 /* Leon's own wording for an answer: saved per week as 'ls'+group, by the answer's position (Dec 26, 2026) */
 function ansMine(from, i){ const v = ((locAll[wkKey()] || {})['ls' + from] || [])[i]; return typeof v === 'string' && v.trim() ? v : null; }
@@ -1682,7 +1686,7 @@ startSync();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
   /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
      nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
-  var MY='4c2dc8b408',touched=false,busy=false;
+  var MY='028dae3f1a',touched=false,busy=false;
   ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
   function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
   function check(){
