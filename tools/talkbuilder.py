@@ -7,10 +7,19 @@ Exits with an error (and changes nothing) if the groups don't match the article'
 """
 
 import re, json, sys
-def parse(text):
+def norm(s): return re.sub(r'[^a-z0-9]', '', s.lower())
+def subheads(path, doc):
+    # the article's own subheadings: Talk Builder repeats them between groups, and they must not end up in an answer
+    raw = doc.get('raw')
+    if not raw and path.endswith('-notes.json'):
+        try: raw = json.load(open(path[:-len('-notes.json')] + '.json')).get('raw')
+        except OSError: raw = None
+    if not raw: print('WARNING: article text not found, so subheadings could not be removed from the answers')
+    return {norm(l) for l in (raw or '').split('\n') if re.search('[A-Z]{3}', l) and l == l.upper()}
+def parse(text, heads=()):
     text = text.replace('­','').replace('righteoushearted','righteous-hearted')
     lines = [l.strip() for l in text.split('\n')]
-    lines = [l for l in lines if l]
+    lines = [l for l in lines if l and norm(l.lstrip('#- ')) not in heads or re.match(r'^\d+(-\d+)?$', l)]
     # cut off chrome
     try: start = next(i for i,l in enumerate(lines) if re.match(r'^\d+(-\d+)?$', l))
     except StopIteration: raise SystemExit('no groups found')
@@ -75,7 +84,7 @@ def main():
     if len(sys.argv) != 5 or sys.argv[1] != 'apply': raise SystemExit(__doc__)
     path, reply, date = sys.argv[2], sys.argv[3], sys.argv[4]
     doc = json.load(open(path)); n = doc['notes'] if 'notes' in doc else doc
-    groups, review, opening, closing = parse(open(reply).read())
+    groups, review, opening, closing = parse(open(reply).read(), subheads(path, doc))
     tb = to_notes(groups, review)
     miss = [k for k in n['g'] if k not in tb]; extra = [k for k in tb if k not in n['g']]
     if miss or extra: raise SystemExit(f'group mismatch, nothing changed: missing {miss} extra {extra}')
