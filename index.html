@@ -127,7 +127,11 @@ details.cite[open] summary b::after{content:"  ▾"}
 .fnm{color:var(--vio);text-decoration:none;font:800 1.35em/0 "Source Sans 3",sans-serif;background:var(--viobg);border-radius:6px;padding:0 5px;margin:0 1px 0 2px;vertical-align:-.12em;cursor:pointer}.fnm::before{content:"*"}
 .fnk{font-size:0}
 .qrow{display:flex;gap:16px;align-items:flex-start;justify-content:space-between}.qrow h1.q{flex:1 1 auto;min-width:0}
-.auxgo{flex:0 0 auto;min-height:48px;padding:0 20px;font:700 18px/1 "Source Sans 3",sans-serif;letter-spacing:.04em;color:var(--bg);background:var(--pencil);border:0;border-radius:999px;white-space:nowrap}
+.auxgo{flex:0 0 auto;min-height:48px;padding:0 20px;font:700 18px/1 "Source Sans 3",sans-serif;letter-spacing:.04em;color:var(--bg);background:var(--aux);border:0;border-radius:999px;white-space:nowrap}
+:root{--aux:light-dark(#00766c,#4fd8ca);--auxbg:light-dark(#a9f0e6,#0c4a45)}
+#main details.bk.auxlit{background:var(--auxbg);border:3px solid var(--aux);border-left-width:12px;border-radius:12px;box-shadow:0 3px 14px rgba(0,118,108,.3)}
+#main details.bk.auxlit summary{font-weight:700}
+.nl.auxlit{color:var(--aux);font-size:18px}
 .anslab{margin:10px 0 2px;font:700 calc(16px*var(--fs)) "Source Sans 3",sans-serif;color:var(--soft)}
 .refh{margin:0 0 10px;font:700 calc(18px*var(--fs)) "Source Sans 3",sans-serif;color:var(--vio)}
 .bd.refb{background:var(--vio);color:var(--bg);text-decoration:none}
@@ -485,6 +489,7 @@ const store = {
 
 const READ_RE = /\b[Rr]ead ((?:[1-3] )?[A-Z][a-z]+\.?(?: of [A-Z][a-z]+)? \d+:\d+(?:[-–]\d+)?(?:,\s*\d+(?:[-–]\d+)?)*)/g;
 const badges = g => (g.reads.map(r => `<span class="bd read">Read · ${esc(r)}</span>`).join('') + (g.pic ? `<span class="bd pic">Picture</span>` : ''));
+let auxLit = -1;
 const FN_OFF = 0xE100, FN_KEEP = 0xE120;
 const fnMarks = html => html.replace(/[\uE100-\uE107\uE120-\uE127]/g, c => { const o = c.charCodeAt(0), keep = o >= FN_KEEP, k = String.fromCharCode(97 + o - (keep ? FN_KEEP : FN_OFF)); return (keep ? `<span class="fnk">${k}</span>` : '') + fnA(k); });
 const fnA = k => `<a href="#refbox" class="fnm" data-fn="${k}" role="button" aria-label="Footnote"></a>`;
@@ -1186,7 +1191,11 @@ function renderLesson(){
   m.querySelectorAll('[data-zoom]').forEach(f => f.onclick = () => { const o = document.createElement('div'); o.id = 'lbox'; o.innerHTML = `<img src="${esc(picSrc(f.dataset.zoom))}" alt="">`; o.onclick = () => o.remove(); document.body.appendChild(o); });
   m.querySelectorAll('[data-fn]').forEach(a => a.onclick = e => { e.preventDefault(); const d = m.querySelector(`[data-fnref="${a.dataset.fn}"]`); if (d){ d.open = true; d.scrollIntoView({behavior:'smooth', block:'center'}); } });
   const ag = document.getElementById('auxGo');
-  if (ag) ag.onclick = () => { const t = document.getElementById(ag.dataset.to), hd = document.querySelector('header'); if (t) window.scrollTo({top: window.scrollY + t.getBoundingClientRect().top - (hd ? hd.offsetHeight : 0) - 14, behavior: 'smooth'}); };
+  /* the aux questions light up in teal after AUX is tapped, and stay lit until he moves to another paragraph */
+  if (auxLit !== idx) auxLit = -1;
+  const lightAux = () => m.querySelectorAll('details.bk, #auxSug').forEach(x => x.classList.add('auxlit'));
+  if (auxLit === idx) lightAux();
+  if (ag) ag.onclick = () => { auxLit = idx; lightAux(); const t = document.getElementById(ag.dataset.to), hd = document.querySelector('header'); if (t) window.scrollTo({top: window.scrollY + t.getBoundingClientRect().top - (hd ? hd.offsetHeight : 0) - 14, behavior: 'smooth'}); };
   const rj = document.getElementById('refJump');
   if (rj) rj.onclick = e => { e.preventDefault(); const b = document.getElementById('refbox'); b.scrollIntoView({behavior:'smooth', block:'center'}); const d = b.querySelector('details'); if (d) d.open = true; };
   renderClock();
@@ -1612,7 +1621,7 @@ startSync();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
   /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
      nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
-  var MY='f5bfaee1a4',touched=false,busy=false;
+  var MY='0e91a16bfa',touched=false,busy=false;
   ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
   function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
   function check(){
