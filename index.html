@@ -141,6 +141,10 @@ details.cite[open] summary b::after{content:"  ▾"}
 .ansrow .chk{cursor:auto}.ansrow .chk:hover{background:none}
 .tick{flex:none;display:block;padding:10px 3px 12px 14px;margin:-10px -3px -12px -14px;cursor:pointer}.tick input{display:block;cursor:pointer}
 .chk:has(input:checked) .anstx{color:var(--soft);text-decoration:line-through}
+/* returns typed in an edit box show as line breaks and blank lines (Leon, Dec 26, 2026) */
+[data-hl^="ls:"],[data-hl^="bk"],[data-hl^="my"],[data-hl^="pt"],[data-hl^="tr"]{white-space:pre-line}
+/* never offer to reload the page while something is being edited: unsaved typing would be lost */
+body:has(.addf textarea) #updbtn,body:has(.introEd textarea) #updbtn{display:none}
 .anstag{display:inline-block;font-style:normal;font-weight:600;font-size:14px;color:var(--blue);margin-left:4px}
 .anslab{margin:10px 0 2px;font:700 calc(16px*var(--fs)) "Source Sans 3",sans-serif;color:var(--soft)}
 .refh{margin:0 0 10px;font:700 calc(18px*var(--fs)) "Source Sans 3",sans-serif;color:var(--vio)}
@@ -500,6 +504,7 @@ const store = {
 const READ_RE = /\b[Rr]ead ((?:[1-3] )?[A-Z][a-z]+\.?(?: of [A-Z][a-z]+)? \d+:\d+(?:[-–]\d+)?(?:,\s*\d+(?:[-–]\d+)?)*)/g;
 const badges = g => (g.reads.map(r => `<span class="bd read">Read · ${esc(r)}</span>`).join('') + (g.pic ? `<span class="bd pic">Picture</span>` : ''));
 let auxLit = -1;
+const tidy = s => s.replace(/\r/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 const FN_OFF = 0xE100, FN_KEEP = 0xE120;
 const fnMarks = html => html.replace(/[\uE100-\uE107\uE120-\uE127]/g, c => { const o = c.charCodeAt(0), keep = o >= FN_KEEP, k = String.fromCharCode(97 + o - (keep ? FN_KEEP : FN_OFF)); return (keep ? `<span class="fnk">${k}</span>` : '') + fnA(k); });
 const fnA = k => `<a href="#refbox" class="fnm" data-fn="${k}" role="button" aria-label="Footnote"></a>`;
@@ -729,7 +734,7 @@ function wireAns(g){
     ta.oninput = () => { fit(); document.getElementById('ansErr').textContent = ''; };
     document.getElementById('ansCancel').onclick = () => editDone();
     document.getElementById('ansSave').onclick = () => {
-      const t = ta.value.replace(/\s+/g, ' ').trim();
+      const t = tidy(ta.value);
       if (!t){ document.getElementById('ansErr').textContent = 'The answer can’t be empty.'; return; }
       if (t === now) editDone(); else save(i, now, t === x.t ? null : t);
     };
@@ -1013,7 +1018,7 @@ function wireTrEdit(k, orig){
     const ta = document.getElementById('trTa'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
     document.getElementById('trCancel').onclick = () => editDone();
     document.getElementById('trSave').onclick = () => {
-      const t = ta.value.replace(/\s+/g, ' ').trim().replace(/^[“"]+|[”"]+$/g, '').trim();
+      const t = tidy(ta.value).replace(/^[“"]+|[”"]+$/g, '').trim();
       const val = (!t || t === orig) ? null : t;
       if (val !== mine) clearHl();
       saveLocal('tr' + k, val, null); editDone();
@@ -1686,7 +1691,7 @@ startSync();
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
   /* Newer version check: runs when the app opens or comes back to the front. Loads the new version by itself only if
      nothing has been touched yet; otherwise shows a button, so the screen never changes during a study. */
-  var MY='028dae3f1a',touched=false,busy=false;
+  var MY='c9c709ecf6',touched=false,busy=false;
   ['touchstart','mousedown','keydown'].forEach(function(e){addEventListener(e,function(){touched=true},{passive:true,capture:true})});
   function load(v){try{sessionStorage.setItem('wtc-upd',v)}catch(e){}location.reload();}
   function check(){
