@@ -125,6 +125,7 @@ details.cite[open] summary b::after{content:"  ▾"}
 .refbox{background:var(--viobg);border:2px solid var(--vio);border-radius:14px;padding:14px 16px 6px;margin:18px 0 6px}
 .fnm{color:var(--vio);text-decoration:none;font:800 1.35em/0 "Source Sans 3",sans-serif;background:var(--viobg);border-radius:6px;padding:0 5px;margin:0 1px 0 2px;vertical-align:-.12em;cursor:pointer}.fnm::before{content:"*"}
 .fnk{font-size:0}
+.anslab{margin:10px 0 2px;font:700 calc(16px*var(--fs)) "Source Sans 3",sans-serif;color:var(--soft)}
 .refh{margin:0 0 10px;font:700 calc(18px*var(--fs)) "Source Sans 3",sans-serif;color:var(--vio)}
 .bd.refb{background:var(--vio);color:var(--bg);text-decoration:none}
 details.ref{border:1px solid var(--vio);background:var(--panel);border-radius:12px;padding:12px 16px;margin:0 0 10px;font-size:calc(18px*var(--fs))}
@@ -659,11 +660,11 @@ function renderClock(){
 
 function ansFor(g, n){
   const out = {}; if (!n || !n.listen) return out;
-  n.listen.forEach((t, i) => { const m = t.match(/^Paragraphs? (\d+)[^:]*:\s*/); let pn = m ? +m[1] : g.from; if (pn < g.from || pn > g.to) pn = g.from; (out[pn] = out[pn] || []).push({t: m ? t.slice(m[0].length) : t, i}); });
+  n.listen.forEach((t, i) => { const m = t.match(/^Paragraphs? (\d+)[^:]*:\s*/); let pn = m ? +m[1] : g.from; if (pn < g.from || pn > g.to) pn = g.from; (out[pn] = out[pn] || []).push({t: m ? t.slice(m[0].length) : t, i, lab: m ? m[0].replace(/:\s*$/, '') : ''}); });
   return out;
 }
 function ansBox(key, items){
-  return `<details class="ans" open><summary>Answer</summary>${items.map(({t, i}) => { const id = key + '-' + i; return `<label class="chk"><input type="checkbox" data-c="${id}" ${checks[id] ? 'checked' : ''}><span data-hl="ls:${id}">${esc(t)}</span></label>`; }).join('')}</details>`;
+  return `<details class="ans" open><summary>Answer</summary>${items.map(({t, i, lab}, x) => { const id = key + '-' + i; return (lab && (!x || items[x - 1].lab !== lab) ? `<p class="anslab">${esc(lab)}</p>` : '') + `<label class="chk"><input type="checkbox" data-c="${id}" ${checks[id] ? 'checked' : ''}><span data-hl="ls:${id}">${esc(t)}</span></label>`; }).join('')}</details>`;
 }
 function listen(key, items){
   return items.map((t, i) => { const id = key + '-' + i; return `<label class="chk"><input type="checkbox" data-c="${id}" ${checks[id] ? 'checked' : ''}><span data-hl="ls:${id}">${esc(t)}</span></label>`; }).join('');
@@ -1090,7 +1091,11 @@ function renderLesson(){
       const pn = hit ? hit.n : g.paras[g.paras.length - 1].n; (scrAt[pn] = scrAt[pn] || []).push(i);
     });
     const scrHtml = list => `<div class="scrwrap"><p class="nl">Read</p>` + list.map(i => { const x = n.scr[i]; return `<div class="scr"><b>${esc(x.r)}</b><p data-hl="scr:${g.from}:${i}">${esc(x.t)}</p></div>`; }).join('') + `</div>`;
-    h += g.paras.map(p => `<p class="para" data-hl="p:${p.n}"><sup>${p.n}</sup>${fnMarks(pronMark(esc(p.t).replace(READ_RE, '<mark class="rd">$&</mark>'), pk))}</p>` + (ans[p.n] ? ansBox('p' + g.from, ans[p.n]) : '') + (scrAt[p.n] ? scrHtml(scrAt[p.n]) : '')).join('');
+    h += g.paras.map(p => `<p class="para" data-hl="p:${p.n}"><sup>${p.n}</sup>${fnMarks(pronMark(esc(p.t).replace(READ_RE, '<mark class="rd">$&</mark>'), pk))}</p>` ).join('');
+    /* paragraphs considered together stay together: the answers follow the last one, then the Read scriptures (Leon, Dec 26, 2026) */
+    const ansAll = Object.values(ans).flat().sort((a, b) => a.i - b.i), scrAll = Object.values(scrAt).flat().sort((a, b) => a - b);
+    if (g.paras.length < 2) ansAll.forEach(x => { x.lab = ''; });
+    h += (ansAll.length ? ansBox('p' + g.from, ansAll) : '') + (scrAll.length ? scrHtml(scrAll) : '');
     h += g.extra.map((x, xi) => x.cap ? `<div class="extra piccap" data-hl="x:${g.from}:${xi}"><span class="bd pic">Picture</span> ${esc(x.cap)}${(g.capFns || []).filter(k => xi === g.extra.findIndex(y => y.capFn === k)).map(fnA).join('')}</div>` : `<div class="extra" data-hl="x:${g.from}:${xi}">${x.h ? `<h3>${esc(x.h)}</h3>` : ''}${x.t ? fnMarks(pronMark(esc(x.t), pk)) : ''}</div>`).join('');
     for (let pn = g.from; pn <= g.to; pn++) if (curPics[pn]) h += `<figure class="lpic" data-zoom="${esc(curPics[pn])}"><img src="${esc(picSrc(curPics[pn]))}" alt="Picture for paragraph ${pn}"><figcaption>Tap to enlarge</figcaption></figure>`;
     if (n && n.picd) h += n.picd.map((t, i) => `<div class="picd"><p class="picdh">Picture description${n.picd.length > 1 ? ' ' + (i + 1) : ''} <span>as read in the audio</span></p><p data-hl="picd:${g.from}:${i}">${esc(t).replace(/ (\d+)\. /g, '<br><b>$1.</b> ')}</p></div>`).join('');
